@@ -52,9 +52,6 @@
         return;
       }
 
-      const valSpanRange = state.maxVal - state.minVal;
-      const rankSpanRange = state.maxCustomRank - state.minCustomRank;
-
       stack.forEach((node, index) => {
         const info = adapter.getNodeDisplay(stack, index, stackKey);
         const card = document.createElement("div");
@@ -111,23 +108,6 @@
         topDiv.appendChild(mainDiv);
         topDiv.appendChild(badgesDiv);
         card.appendChild(topDiv);
-
-        // Scale bar width by rank when Custom Ranks is enabled, or by raw value otherwise
-        let ratio = 0.5;
-        if (state.showRanks) {
-          ratio = rankSpanRange > 0 ? (node.customRank - state.minCustomRank) / rankSpanRange : 0.5;
-        } else {
-          ratio = valSpanRange > 0 ? (node.value - state.minVal) / valSpanRange : 0.5;
-        }
-        const pct = Math.round(ratio * 85 + 15);
-
-        const barWrap = document.createElement("div");
-        barWrap.className = "value-bar-wrap";
-        const barFill = document.createElement("div");
-        barFill.className = "value-bar-fill";
-        barFill.style.setProperty("--bar-width", `${pct}%`);
-        barWrap.appendChild(barFill);
-        card.appendChild(barWrap);
 
         // Render second struct field row when rank display or pointer fields are active
         const hasPointerFields = state.showMemory && info.fields.length > 0;
