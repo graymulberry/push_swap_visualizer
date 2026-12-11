@@ -34,7 +34,7 @@ body {
   background-color: var(--bg-app);
   color: var(--text-main);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.45;
   min-height: 100vh;
   display: flex;
@@ -896,20 +896,6 @@ main {
   background: rgba(37, 99, 235, 0.1);
   color: var(--accent-blue);
   border: 1px solid rgba(37, 99, 235, 0.25);
-}
-
-.value-bar-wrap {
-  height: 4px;
-  background: #e2e8f0;
-  border-radius: 2px;
-  overflow: hidden;
-}
-
-.value-bar-fill {
-  height: 100%;
-  width: var(--bar-width, 50%);
-  background: var(--accent-blue);
-  border-radius: 2px;
 }
 
 .node-ptrs {
