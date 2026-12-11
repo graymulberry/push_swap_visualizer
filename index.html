@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>push_swap Local Visualizer &amp; Pointer Debugger</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+
+  <!-- Top Navigation & Pedagogical Feature Toggles -->
+  <header>
+    <div class="brand">
+      <h1>push_swap_visualizer</h1>
+      <span class="tag">MODULAR SANDBOX</span>
+    </div>
+
+    <div class="header-controls">
+      <!-- Toggle 1: Show/hide simulated hex heap addresses and head/tail pointer boxes -->
+      <label class="toggle-label" title="Show or hide simulated heap addresses and head/tail pointer boxes">
+        <input type="checkbox" id="toggleMemory" checked />
+        <span>Memory Addresses</span>
+      </label>
+
+      <!-- Toggle 2: Enable custom rank/bucket display and reveal the formula lab bar -->
+      <label class="toggle-label" title="Switch node display between raw integers and custom formula ranks">
+        <input type="checkbox" id="toggleRanks" />
+        <span>Custom Ranks</span>
+      </label>
+
+      <!-- Toggle 3 (Default OFF): Show/hide multi-line C pointer assignment code in the preview box.
+           To change the default state, edit DEFAULT_CONFIG.showCSnippet in js/constants.js.
+           To remove this feature completely, delete this <label> and #previewOpCode below. -->
+      <label class="toggle-label" title="Optional: show multi-line C pointer assignment hints on hover">
+        <input type="checkbox" id="toggleCSnippet" />
+        <span>C Code Hints</span>
+      </label>
+
+      <!-- Underlying C Data Structure Selector -->
+      <select id="modeSelect" aria-label="Data Structure Mode">
+        <option value="doubly">Doubly Linked List</option>
+        <option value="singly">Singly Linked List</option>
+        <option value="circular_singly">Circular Singly Linked List</option>
+        <option value="circular_doubly">Circular Doubly Linked List</option>
+        <option value="array">Contiguous Array</option>
+      </select>
+
+      <button type="button" id="toggleSetupBtn">Edit / New Values</button>
+    </div>
+  </header>
+
+  <!-- Collapsible Dataset Initialization Drawer -->
+  <section class="setup-drawer" id="setupDrawer">
+    <div class="setup-grid">
+      <div class="field-group">
+        <label for="numbersInput">Initial Stack A Integers (space, comma, or newline separated)</label>
+        <textarea id="numbersInput" class="setup-textarea" placeholder="e.g. 42 -7 19 0 88 3">42 -7 19 0 88 3</textarea>
+        <div class="preset-row">
+          <span>Quick presets:</span>
+          <button type="button" class="preset-btn" data-count="3">Random 3</button>
+          <button type="button" class="preset-btn" data-count="5">Random 5</button>
+          <button type="button" class="preset-btn" data-count="10">Random 10</button>
+          <button type="button" class="preset-btn" data-count="50">Random 50</button>
+          <label class="toggle-label toggle-compact">
+            <input type="checkbox" id="allowDuplicates" />
+            <span>Allow duplicates</span>
+          </label>
+        </div>
+        <div id="inputError" class="error-box" role="alert"></div>
+      </div>
+
+      <div class="field-group setup-notes-col">
+        <div>
+          <label>Initialization Notes</label>
+          <p class="setup-note-text">
+            Each node receives a permanent 32-byte aligned simulated heap address (<code>0x7f8a1c00</code>, stride <code>0x20</code>) at initialization. Executing <code>pa</code> or <code>pb</code> moves the exact same node address between stacks rather than copying values.
+          </p>
+        </div>
+        <div class="setup-actions">
+          <button type="button" id="cancelSetupBtn">Close Panel</button>
+          <button type="button" id="initBtn" class="btn-primary">Initialize Stacks</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Completion Banner (shown when Stack A is sorted ascending AND Stack B is empty) -->
+  <section class="sorted-banner" id="sortedBanner" role="status">
+    <div class="sorted-banner-info">
+      <span class="sorted-badge">STACK A SORTED</span>
+      <span id="sortedSummaryText" class="sorted-summary"></span>
+    </div>
+    <div class="sorted-actions">
+      <button type="button" id="bannerResetSameBtn" class="btn-success">Reset Same Values</button>
+      <button type="button" id="bannerNewValuesBtn" class="btn-primary">New Values</button>
+      <button type="button" id="bannerDismissBtn">Inspect History</button>
+    </div>
+  </section>
+
+  <!-- Live Telemetry Strip -->
+  <section class="telemetry-bar">
+    <div class="metric">
+      <span class="metric-label">OPS:</span>
+      <span class="metric-val" id="metricOps">0</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">NO-OPS:</span>
+      <span class="metric-val" id="metricNoOps">0</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">GLOBAL DISORDER:</span>
+      <span class="metric-val" id="metricDisorder">0.0%</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">STATUS:</span>
+      <span class="metric-val" id="metricStatus">Unsorted</span>
+    </div>
+    <!-- Automatically hidden for non-42 evaluation sizes (anything other than 3, 5, 100, 500) -->
+    <div class="metric hidden" id="benchmarkMetric">
+      <span class="metric-label">42 BENCHMARK:</span>
+      <span class="metric-val" id="metricBenchmark">-</span>
+    </div>
+  </section>
+
+  <!-- Custom Rank Formula Lab Bar (visible when Custom Ranks toggle is checked) -->
+  <section class="formula-bar hidden" id="rankFormulaBar" aria-label="Rank Formula Lab">
+    <div class="formula-main">
+      <label for="rankFormulaInput" class="formula-label">RANK FORMULA:</label>
+      <input
+        type="text"
+        id="rankFormulaInput"
+        class="formula-input"
+        value="rank"
+        spellcheck="false"
+        placeholder="e.g. floor(rank / sqrt(n))"
+      />
+      <button type="button" id="applyFormulaBtn" class="btn-primary">Apply</button>
+      <span class="formula-vars">Vars: <code>rank</code>, <code>val</code>, <code>n</code>, <code>min</code>, <code>max</code></span>
+    </div>
+
+    <div class="formula-presets">
+      <span>Presets:</span>
+      <button type="button" class="formula-preset-btn" data-formula="rank">rank (0..N-1)</button>
+      <button type="button" class="formula-preset-btn" data-formula="floor(rank / sqrt(n))">floor(rank / sqrt(n))</button>
+      <button type="button" class="formula-preset-btn" data-formula="floor(rank / (sqrt(n) * 1.4))">floor(rank / (sqrt(n)*1.4))</button>
+      <button type="button" class="formula-preset-btn" data-formula="(rank >> 0) &amp; 1">(rank &gt;&gt; 0) &amp; 1</button>
+      <button type="button" class="formula-preset-btn" data-formula="floor(sqrt(abs(val)))">floor(sqrt(abs(val)))</button>
+    </div>
+
+    <div id="formulaError" class="error-box formula-error" role="alert"></div>
+  </section>
+
+  <!-- Main 3-Column Workspace -->
+  <main>
+    <!-- Left Column: Mode Tabs (Manual Controls vs. Paste C Output) + Anchored Pointer Preview -->
+    <section class="panel">
+      <div class="tab-bar" role="tablist" aria-label="Control Mode">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="manual">
+          Manual Controls
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="sequence">
+          Paste C Output
+        </button>
+      </div>
+
+      <div class="panel-body">
+        <!-- Tab 1: Manual Push_Swap Operation Buttons -->
+        <div id="tabManual" class="tab-pane" role="tabpanel">
+          <div class="op-group">
+            <div class="op-group-label">SWAP (top 2 elements)</div>
+            <div class="op-row">
+              <button type="button" class="op-btn" data-op="sa">sa</button>
+              <button type="button" class="op-btn" data-op="sb">sb</button>
+              <button type="button" class="op-btn" data-op="ss">ss</button>
+            </div>
+          </div>
+
+          <div class="op-group">
+            <div class="op-group-label">PUSH (top element to other stack)</div>
+            <div class="op-row two-col">
+              <button type="button" class="op-btn" data-op="pa">pa</button>
+              <button type="button" class="op-btn" data-op="pb">pb</button>
+            </div>
+          </div>
+
+          <div class="op-group">
+            <div class="op-group-label">ROTATE (shift up: head &rarr; tail)</div>
+            <div class="op-row">
+              <button type="button" class="op-btn" data-op="ra">ra</button>
+              <button type="button" class="op-btn" data-op="rb">rb</button>
+              <button type="button" class="op-btn" data-op="rr">rr</button>
+            </div>
+          </div>
+
+          <div class="op-group">
+            <div class="op-group-label">REVERSE ROTATE (shift down: tail &rarr; head)</div>
+            <div class="op-row">
+              <button type="button" class="op-btn" data-op="rra">rra</button>
+              <button type="button" class="op-btn" data-op="rrb">rrb</button>
+              <button type="button" class="op-btn" data-op="rrr">rrr</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Paste-Sequence Debugger for C Program Stdout -->
+        <div id="tabSequence" class="tab-pane hidden" role="tabpanel">
+          <div class="seq-box">
+            <div class="op-group-label">PASTE PUSH_SWAP STDOUT</div>
+            <textarea id="pasteSeqInput" class="seq-textarea" placeholder="Paste push_swap stdout here, e.g.:&#10;pb&#10;pb&#10;sa&#10;ra&#10;pa&#10;pa"></textarea>
+            <div id="seqError" class="error-box seq-error" role="alert"></div>
+            <div class="seq-controls">
+              <button type="button" id="loadSeqBtn" class="btn-primary">Load &amp; Reset</button>
+              <button type="button" id="seqPrevBtn" disabled title="Step Backward">&larr; Step</button>
+              <button type="button" id="seqPlayBtn" disabled>Play</button>
+              <button type="button" id="seqNextBtn" disabled title="Step Forward">Step &rarr;</button>
+              <button type="button" id="seqRunAllBtn" disabled>Run All</button>
+            </div>
+            <div class="seq-status" id="seqStatus">No sequence loaded.</div>
+          </div>
+        </div>
+
+        <!-- Anchored Pointer-Rewiring Preview Box -->
+        <div class="preview-box" id="previewBox">
+          <div class="preview-header">
+            <span id="previewOpTitle">Hover or focus an operation</span>
+            <span id="previewModeBadge" class="preview-mode-badge">doubly</span>
+          </div>
+          <div class="preview-desc" id="previewOpDesc">
+            Hover or focus an operation button to highlight modified pointers and inspect exact address writes.
+          </div>
+          <div class="preview-writes" id="previewWrites"></div>
+          <!-- Optional Multi-line C Code Block (controlled by #toggleCSnippet, default hidden) -->
+          <pre class="preview-code hidden" id="previewOpCode">// Waiting for operation focus...</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Column: Dual-Stack Memory Canvas -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Dual-Stack Memory Canvas</span>
+        <span id="canvasModeLabel" class="canvas-mode-label">Mode: Doubly Linked List</span>
+      </div>
+      <div class="panel-body">
+        <div class="stacks-container">
+          <!-- Stack A -->
+          <div class="stack-col" id="stackACol">
+            <div class="stack-top-bar">
+              <span class="stack-name stack-name-a">STACK A</span>
+              <span class="stack-count" id="stackACount">0 nodes</span>
+            </div>
+            <div class="pointer-vars" id="stackAPtrs"></div>
+            <div class="nodes-list" id="stackAList"></div>
+          </div>
+
+          <!-- Stack B -->
+          <div class="stack-col" id="stackBCol">
+            <div class="stack-top-bar">
+              <span class="stack-name stack-name-b">STACK B</span>
+              <span class="stack-count" id="stackBCount">0 nodes</span>
+            </div>
+            <div class="pointer-vars" id="stackBPtrs"></div>
+            <div class="nodes-list" id="stackBList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Side History & Undo/Redo -->
+    <section class="panel history-panel">
+      <div class="panel-header">
+        <span class="panel-title">Operation History</span>
+        <span id="historyCursorLabel" class="history-cursor-label">0 / 0</span>
+      </div>
+      <div class="history-toolbar">
+        <button type="button" id="undoBtn" disabled>Undo</button>
+        <button type="button" id="redoBtn" disabled>Redo</button>
+        <button type="button" id="resetBtn" class="btn-danger">Clear &amp; Reset</button>
+      </div>
+      <div class="history-list" id="historyList" role="list"></div>
+      <div class="shortcut-hint">
+        Shortcuts: Ctrl+Z Undo | Ctrl+Y Redo | &larr;/&rarr; Step History
+      </div>
+    </section>
+  </main>
+
+  <!-- Classic scripts loaded in strict dependency order so file:// works without CORS errors -->
+  <script src="./js/constants.js"></script>
+  <script src="./js/validator.js"></script>
+  <script src="./js/adapters.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/renderer.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>
