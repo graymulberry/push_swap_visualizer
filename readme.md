@@ -2,6 +2,8 @@
 
 > **AI Disclaimer:** This project was created with the assistance of AI tools for code structure, SVG rendering, and unit test scaffolding. All architectural goals, pedagogical features, and design choices were directed and verified by the author.
 
+View in browser : https://graymulberry.github.io/push_swap_visualizer/
+
 ## Description
 
 `push_swap_visualizer` is an offline, browser-based sandbox and simulated memory debugger for the École 42 `push_swap` project. 
