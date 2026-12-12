@@ -17,12 +17,15 @@
     createNodes,
     applyOp,
     applyRankFormula,
-    computeDisorder
+    computeDisorder,
+    isStackSorted
   } = Engine;
-  const { createRenderer } = Renderer;
+  const { createRenderer, reconstructPseudoCode } = Renderer;
 
   function bootApp() {
     const dom = {
+      screenFlashOverlay: document.getElementById("screenFlashOverlay"),
+      celebrationLayer: document.getElementById("celebrationLayer"),
       toggleMemory: document.getElementById("toggleMemory"),
       toggleRanks: document.getElementById("toggleRanks"),
       toggleCSnippet: document.getElementById("toggleCSnippet"),
@@ -36,9 +39,14 @@
       cancelSetupBtn: document.getElementById("cancelSetupBtn"),
       sortedBanner: document.getElementById("sortedBanner"),
       sortedSummaryText: document.getElementById("sortedSummaryText"),
+      showPseudoCodeBtn: document.getElementById("showPseudoCodeBtn"),
       bannerResetSameBtn: document.getElementById("bannerResetSameBtn"),
       bannerNewValuesBtn: document.getElementById("bannerNewValuesBtn"),
       bannerDismissBtn: document.getElementById("bannerDismissBtn"),
+      pseudoCodeDrawer: document.getElementById("pseudoCodeDrawer"),
+      pseudoCodeOutput: document.getElementById("pseudoCodeOutput"),
+      copyPseudoCodeBtn: document.getElementById("copyPseudoCodeBtn"),
+      closePseudoCodeBtn: document.getElementById("closePseudoCodeBtn"),
       metricOps: document.getElementById("metricOps"),
       metricNoOps: document.getElementById("metricNoOps"),
       metricDisorder: document.getElementById("metricDisorder"),
@@ -65,20 +73,25 @@
       seqRunAllBtn: document.getElementById("seqRunAllBtn"),
       seqStatus: document.getElementById("seqStatus"),
       canvasModeLabel: document.getElementById("canvasModeLabel"),
+      stacksContainer: document.getElementById("stacksContainer"),
+      motionOverlay: document.getElementById("motionOverlay"),
       stackACount: document.getElementById("stackACount"),
       stackBCount: document.getElementById("stackBCount"),
       stackAPtrs: document.getElementById("stackAPtrs"),
       stackBPtrs: document.getElementById("stackBPtrs"),
       stackAList: document.getElementById("stackAList"),
       stackBList: document.getElementById("stackBList"),
+      historyPanel: document.getElementById("historyPanel"),
       historyCursorLabel: document.getElementById("historyCursorLabel"),
       undoBtn: document.getElementById("undoBtn"),
       redoBtn: document.getElementById("redoBtn"),
       resetBtn: document.getElementById("resetBtn"),
-      historyList: document.getElementById("historyList")
+      historyList: document.getElementById("historyList"),
+      historySortedNote: document.getElementById("historySortedNote"),
+      historySortedText: document.getElementById("historySortedText"),
+      historyPseudoCodeBtn: document.getElementById("historyPseudoCodeBtn")
     };
 
-    // Initialize state from DEFAULT_CONFIG in js/constants.js
     const state = {
       mode: DEFAULT_CONFIG.mode,
       showMemory: DEFAULT_CONFIG.showMemory,
@@ -101,7 +114,6 @@
       playTimer: null
     };
 
-    // Sync UI checkboxes and inputs to DEFAULT_CONFIG on startup
     dom.modeSelect.value = state.mode;
     dom.toggleMemory.checked = state.showMemory;
     dom.toggleRanks.checked = state.showRanks;
@@ -110,6 +122,19 @@
     dom.toggleCSnippet.checked = state.showCSnippet;
 
     const renderer = createRenderer(dom);
+
+    function hidePseudoCodeDrawer() {
+      if (dom.pseudoCodeDrawer) {
+        dom.pseudoCodeDrawer.classList.add("hidden");
+      }
+    }
+
+    function openPseudoCodeDrawer() {
+      if (!dom.pseudoCodeDrawer || !dom.pseudoCodeOutput) return;
+      const activeSlice = state.history.slice(0, state.currentIndex + 1);
+      dom.pseudoCodeOutput.textContent = reconstructPseudoCode(activeSlice);
+      dom.pseudoCodeDrawer.classList.remove("hidden");
+    }
 
     function stopAutoPlay() {
       if (state.playTimer) {
@@ -155,6 +180,8 @@
 
     function setHistoryIndex(index) {
       stopAutoPlay();
+      renderer.clearMotionOverlay();
+      hidePseudoCodeDrawer();
       state.currentIndex = Math.max(0, Math.min(index, state.history.length - 1));
       syncSequenceUi();
       renderer.renderAll(state, setHistoryIndex);
@@ -162,18 +189,26 @@
 
     function resetToInit() {
       stopAutoPlay();
+      renderer.clearMotionOverlay();
       renderer.resetHistoryCache();
+      hidePseudoCodeDrawer();
       state.history = [state.history[0]];
       state.currentIndex = 0;
       state.seqCursor = 0;
       state.bannerDismissed = false;
       syncSequenceUi();
       renderer.renderAll(state, setHistoryIndex);
+
+      if (isStackSorted(state.history[0].stackA, [], state.allowDuplicates) && state.history[0].stackA.length > 0) {
+        renderer.triggerCelebration();
+      }
     }
 
     function initializeSimulation(values) {
       stopAutoPlay();
+      renderer.clearMotionOverlay();
       renderer.resetHistoryCache();
+      hidePseudoCodeDrawer();
 
       const nodes = createNodes(values, state.rankFormula);
       const bounds = applyRankFormula(nodes, state.rankFormula);
@@ -201,12 +236,12 @@
 
       syncSequenceUi();
       renderer.renderAll(state, setHistoryIndex);
+
+      if (isStackSorted(nodes, [], state.allowDuplicates) && nodes.length > 0) {
+        renderer.triggerCelebration();
+      }
     }
 
-    /**
-     * Evaluates a user formula across all existing nodes without resetting
-     * stack positions or operation history.
-     */
     function handleApplyRankFormula() {
       const raw = dom.rankFormulaInput.value;
       const res = applyRankFormula(state.initialNodes, raw);
@@ -224,6 +259,7 @@
 
     function recordOperation(op, seqStep) {
       const curr = state.history[state.currentIndex];
+      const wasSorted = isStackSorted(curr.stackA, curr.stackB, state.allowDuplicates);
       const result = applyOp({ stackA: curr.stackA, stackB: curr.stackB }, op);
 
       if (state.currentIndex < state.history.length - 1) {
@@ -231,16 +267,29 @@
         state.history = state.history.slice(0, state.currentIndex + 1);
       }
 
-      state.history.push({
+      const entry = {
         op,
         stackA: result.stackA,
         stackB: result.stackB,
         isNoOp: !result.changed,
         movedIds: result.moved,
         seqStep
-      });
+      };
+      state.history.push(entry);
       state.currentIndex++;
       state.bannerDismissed = false;
+      hidePseudoCodeDrawer();
+
+      if (entry.isNoOp) {
+        renderer.triggerScreenFlash("noop");
+      } else {
+        const nowSorted = isStackSorted(entry.stackA, entry.stackB, state.allowDuplicates);
+        if (nowSorted && !wasSorted && entry.stackA.length > 0) {
+          renderer.triggerCelebration();
+        }
+      }
+
+      return entry;
     }
 
     function handleManualOperation(op) {
@@ -248,9 +297,15 @@
       if (state.sequence.length > 0) {
         state.sequence = [];
       }
-      recordOperation(op, null);
+      renderer.capturePendingArrows(state, op);
+      const entry = recordOperation(op, null);
       syncSequenceUi();
       renderer.renderAll(state, setHistoryIndex);
+      if (!entry.isNoOp) {
+        renderer.commitPendingArrows();
+      } else {
+        renderer.clearMotionOverlay();
+      }
     }
 
     function stepSequenceForward() {
@@ -260,15 +315,34 @@
       }
       const op = state.sequence[state.seqCursor];
       const nextStep = state.seqCursor + 1;
+      renderer.capturePendingArrows(state, op);
 
       const nextEntry = state.history[state.currentIndex + 1];
+      let entry;
       if (nextEntry && nextEntry.op === op && nextEntry.seqStep === nextStep) {
+        const wasSorted = isStackSorted(
+          state.history[state.currentIndex].stackA,
+          state.history[state.currentIndex].stackB,
+          state.allowDuplicates
+        );
         state.currentIndex++;
+        entry = nextEntry;
+        if (entry.isNoOp) {
+          renderer.triggerScreenFlash("noop");
+        } else if (isStackSorted(entry.stackA, entry.stackB, state.allowDuplicates) && !wasSorted) {
+          renderer.triggerCelebration();
+        }
       } else {
-        recordOperation(op, nextStep);
+        entry = recordOperation(op, nextStep);
       }
+
       syncSequenceUi();
       renderer.renderAll(state, setHistoryIndex);
+      if (!entry.isNoOp) {
+        renderer.commitPendingArrows();
+      } else {
+        renderer.clearMotionOverlay();
+      }
     }
 
     function stepSequenceBackward() {
@@ -279,7 +353,12 @@
 
     function runAllSequence() {
       stopAutoPlay();
+      renderer.clearMotionOverlay();
+      hidePseudoCodeDrawer();
       if (state.seqCursor >= state.sequence.length) return;
+
+      const prevCurr = state.history[state.currentIndex];
+      const wasSorted = isStackSorted(prevCurr.stackA, prevCurr.stackB, state.allowDuplicates);
 
       if (state.currentIndex < state.history.length - 1) {
         renderer.resetHistoryCache();
@@ -304,6 +383,12 @@
 
       state.currentIndex = state.history.length - 1;
       state.bannerDismissed = false;
+
+      const nowSorted = isStackSorted(curr.stackA, curr.stackB, state.allowDuplicates);
+      if (nowSorted && !wasSorted && curr.stackA.length > 0) {
+        renderer.triggerCelebration();
+      }
+
       syncSequenceUi();
       renderer.renderAll(state, setHistoryIndex);
     }
@@ -382,7 +467,7 @@
       dom.setupDrawer.classList.add("collapsed");
     });
 
-    // Operation Buttons + Lightweight Hover/Focus Preview
+    // Operation Buttons + Curved Motion Arrow Hover/Focus Preview
     document.querySelectorAll(".op-btn").forEach((btn) => {
       const op = btn.dataset.op;
       btn.addEventListener("click", () => handleManualOperation(op));
@@ -404,7 +489,7 @@
       btn.addEventListener("blur", hidePreview);
     });
 
-    // History & Banner Controls
+    // History, Banner & On-Demand Pseudo-Code Controls
     dom.undoBtn.addEventListener("click", () => {
       if (state.currentIndex > 0) setHistoryIndex(state.currentIndex - 1);
     });
@@ -425,6 +510,30 @@
       state.bannerDismissed = true;
       renderer.renderAll(state, setHistoryIndex);
     });
+
+    if (dom.showPseudoCodeBtn) {
+      dom.showPseudoCodeBtn.addEventListener("click", openPseudoCodeDrawer);
+    }
+    if (dom.historyPseudoCodeBtn) {
+      dom.historyPseudoCodeBtn.addEventListener("click", openPseudoCodeDrawer);
+    }
+    if (dom.closePseudoCodeBtn) {
+      dom.closePseudoCodeBtn.addEventListener("click", hidePseudoCodeDrawer);
+    }
+    if (dom.copyPseudoCodeBtn) {
+      dom.copyPseudoCodeBtn.addEventListener("click", () => {
+        const text = dom.pseudoCodeOutput ? dom.pseudoCodeOutput.textContent : "";
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            dom.copyPseudoCodeBtn.textContent = "Copied!";
+            setTimeout(() => {
+              dom.copyPseudoCodeBtn.textContent = "Copy Pseudo-Code";
+            }, 1400);
+          });
+        }
+      });
+    }
 
     // Paste-Sequence Debugger Controls
     dom.loadSeqBtn.addEventListener("click", () => {
@@ -459,7 +568,7 @@
       }, 260);
     });
 
-    // Keyboard Shortcuts (ignored while typing inside inputs/textareas)
+    // Keyboard Shortcuts
     document.addEventListener("keydown", (e) => {
       const active = document.activeElement;
       const tag = active ? active.tagName : "";

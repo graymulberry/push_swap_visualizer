@@ -8,6 +8,12 @@
 </head>
 <body>
 
+  <!-- Full-viewport peripheral flash overlay (red on NO-OP, green on SORTED) -->
+  <div id="screenFlashOverlay" class="screen-flash" aria-hidden="true"></div>
+
+  <!-- Celebratory confetti particle layer (self-cleaning, pointer-events: none) -->
+  <div id="celebrationLayer" class="celebration-layer" aria-hidden="true"></div>
+
   <!-- Top Navigation & Pedagogical Feature Toggles -->
   <header>
     <div class="brand">
@@ -28,9 +34,7 @@
         <span>Custom Ranks</span>
       </label>
 
-      <!-- Toggle 3 (Default OFF): Show/hide multi-line C pointer assignment code in the preview box.
-           To change the default state, edit DEFAULT_CONFIG.showCSnippet in js/constants.js.
-           To remove this feature completely, delete this <label> and #previewOpCode below. -->
+      <!-- Toggle 3 (Default OFF): Show/hide multi-line C pointer assignment code in the preview box. -->
       <label class="toggle-label" title="Optional: show multi-line C pointer assignment hints on hover">
         <input type="checkbox" id="toggleCSnippet" />
         <span>C Code Hints</span>
@@ -84,17 +88,31 @@
     </div>
   </section>
 
-  <!-- Completion Banner (shown when Stack A is sorted ascending AND Stack B is empty) -->
+  <!-- Completion Banner (shown whenever Stack A is sorted ascending AND Stack B is empty) -->
   <section class="sorted-banner" id="sortedBanner" role="status">
     <div class="sorted-banner-info">
-      <span class="sorted-badge">STACK A SORTED</span>
+      <span class="sorted-badge">LIST IS SORTED</span>
       <span id="sortedSummaryText" class="sorted-summary"></span>
+      <span class="sorted-prompt">Would you like to see the pseudo-code from your steps?</span>
     </div>
     <div class="sorted-actions">
-      <button type="button" id="bannerResetSameBtn" class="btn-success">Reset Same Values</button>
+      <button type="button" id="showPseudoCodeBtn" class="btn-success">Yes, Show Pseudo-Code</button>
+      <button type="button" id="bannerDismissBtn">No</button>
+      <button type="button" id="bannerResetSameBtn">Reset Same Values</button>
       <button type="button" id="bannerNewValuesBtn" class="btn-primary">New Values</button>
-      <button type="button" id="bannerDismissBtn">Inspect History</button>
     </div>
+  </section>
+
+  <!-- On-Demand Reconstructed Pseudo-Code Drawer (hidden until requested) -->
+  <section class="pseudocode-drawer hidden" id="pseudoCodeDrawer" aria-label="Reconstructed Pseudo-Code">
+    <div class="pseudocode-header">
+      <span class="pseudocode-title">Reconstructed Pseudo-Code (From Your Steps)</span>
+      <div class="pseudocode-actions">
+        <button type="button" id="copyPseudoCodeBtn" class="btn-primary">Copy Pseudo-Code</button>
+        <button type="button" id="closePseudoCodeBtn">Close</button>
+      </div>
+    </div>
+    <pre class="pseudocode-body" id="pseudoCodeOutput"></pre>
   </section>
 
   <!-- Live Telemetry Strip -->
@@ -242,7 +260,7 @@
         <span id="canvasModeLabel" class="canvas-mode-label">Mode: Doubly Linked List</span>
       </div>
       <div class="panel-body">
-        <div class="stacks-container">
+        <div class="stacks-container" id="stacksContainer">
           <!-- Stack A -->
           <div class="stack-col" id="stackACol">
             <div class="stack-top-bar">
@@ -262,12 +280,15 @@
             <div class="pointer-vars" id="stackBPtrs"></div>
             <div class="nodes-list" id="stackBList"></div>
           </div>
+
+          <!-- Kyle Loudon-style Curved SVG Motion Arrows Overlay -->
+          <svg id="motionOverlay" class="motion-overlay" aria-hidden="true"></svg>
         </div>
       </div>
     </section>
 
     <!-- Right Column: Side History & Undo/Redo -->
-    <section class="panel history-panel">
+    <section class="panel history-panel" id="historyPanel">
       <div class="panel-header">
         <span class="panel-title">Operation History</span>
         <span id="historyCursorLabel" class="history-cursor-label">0 / 0</span>
@@ -278,6 +299,10 @@
         <button type="button" id="resetBtn" class="btn-danger">Clear &amp; Reset</button>
       </div>
       <div class="history-list" id="historyList" role="list"></div>
+      <div id="historySortedNote" class="history-sorted-note hidden" role="status">
+        <span id="historySortedText">List is sorted!</span>
+        <button type="button" id="historyPseudoCodeBtn" class="btn-success btn-mini">Pseudo-Code</button>
+      </div>
       <div class="shortcut-hint">
         Shortcuts: Ctrl+Z Undo | Ctrl+Y Redo | &larr;/&rarr; Step History
       </div>

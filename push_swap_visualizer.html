@@ -1,0 +1,4102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>push_swap Local Visualizer &amp; Pointer Debugger</title>
+<style>
+/* ==========================================================================
+   Light-Mode Theme Palette & Typography Tokens
+   Edit the variables inside :root to customize colors across the entire app.
+   ========================================================================== */
+:root {
+  --bg-app: #f4f6f9;
+  --bg-panel: #ffffff;
+  --bg-card: #f8fafc;
+  --bg-card-hover: #f1f5f9;
+  --bg-input: #ffffff;
+  --border: #cbd5e1;
+  --border-strong: #94a3b8;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --text-dim: #64748b;
+  --accent-blue: #2563eb;
+  --accent-cyan: #0891b2;
+  --accent-green: #15803d;
+  --accent-amber: #b45309;
+  --accent-red: #dc2626;
+  --accent-purple: #7c3aed;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Peripheral Viewport Flash Overlay (Red NO-OP / Green SORTED)
+   ========================================================================== */
+.screen-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0;
+}
+
+.screen-flash.flash-noop {
+  background: radial-gradient(circle at center, rgba(220, 38, 38, 0.08) 42%, rgba(220, 38, 38, 0.45) 100%);
+  box-shadow: inset 0 0 48px rgba(220, 38, 38, 0.55);
+  animation: screenFadeFlash 0.65s ease-out forwards;
+}
+
+.screen-flash.flash-sorted {
+  background: radial-gradient(circle at center, rgba(21, 128, 61, 0.1) 38%, rgba(21, 128, 61, 0.44) 100%);
+  box-shadow: inset 0 0 54px rgba(21, 128, 61, 0.5);
+  animation: screenFadeFlash 0.9s ease-out forwards;
+}
+
+@keyframes screenFadeFlash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   Celebratory Mini-Animation Layer (Sorted List Dopamine Burst)
+   ========================================================================== */
+.celebration-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10000;
+  overflow: hidden;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: 110px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confettiBurst 1.35s cubic-bezier(0.16, 0.84, 0.36, 1) var(--delay, 0s) forwards;
+}
+
+@keyframes confettiBurst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(0.7) rotate(0deg);
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), var(--dy, 180px)) scale(1.1) rotate(var(--rot, 360deg));
+  }
+}
+
+.celebrate-pop {
+  animation: celebratePop 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes celebratePop {
+  0% {
+    transform: scale(0.985);
+  }
+  45% {
+    transform: scale(1.012);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Header Bar */
+header {
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand h1 {
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.brand .tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--accent-blue);
+  border: 1px solid rgba(37, 99, 235, 0.25);
+}
+
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  user-select: none;
+}
+
+.toggle-label:hover {
+  background: var(--bg-card-hover);
+}
+
+.toggle-compact {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.toggle-label input {
+  accent-color: var(--accent-blue);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+select,
+button,
+input[type="text"],
+textarea {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-main);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  transition: background 0.15s, border-color 0.15s, transform 0.05s;
+}
+
+select:focus,
+button:focus,
+input:focus,
+textarea:focus {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 1px;
+}
+
+button {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.btn-success {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: #166534;
+  border-color: #166534;
+}
+
+.btn-mini {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.btn-danger {
+  border-color: rgba(220, 38, 38, 0.4);
+  color: var(--accent-red);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+/* Setup Drawer */
+.setup-drawer {
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 20px;
+}
+
+.setup-drawer.collapsed {
+  display: none;
+}
+
+.setup-grid {
+  display: grid;
+  grid-template-columns: 2fr 1.2fr;
+  gap: 16px;
+  max-width: 1480px;
+  margin: 0 auto;
+}
+
+@media (max-width: 900px) {
+  .setup-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setup-notes-col {
+  justify-content: space-between;
+}
+
+.setup-note-text {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
+.setup-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.field-group label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.setup-textarea {
+  background: var(--bg-input);
+  font-family: var(--font-mono);
+  min-height: 68px;
+  resize: vertical;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.preset-row span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.error-box {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  color: var(--accent-red);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  display: none;
+}
+
+.seq-error,
+.formula-error {
+  margin-top: 0;
+}
+
+.error-box.visible {
+  display: block;
+}
+
+/* Sorted Banner */
+.sorted-banner {
+  background: #ecfdf5;
+  border-bottom: 1px solid #86efac;
+  padding: 12px 20px;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sorted-banner.visible {
+  display: flex;
+}
+
+.sorted-banner-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sorted-summary {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: #14532d;
+}
+
+.sorted-prompt {
+  font-size: 13px;
+  font-weight: 600;
+  color: #166534;
+}
+
+.sorted-badge {
+  background: var(--accent-green);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 4px;
+}
+
+.sorted-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* On-Demand Pseudo-Code Drawer */
+.pseudocode-drawer {
+  background: #f8fafc;
+  border-bottom: 1px solid #86efac;
+  padding: 14px 20px;
+}
+
+.pseudocode-header {
+  max-width: 1640px;
+  margin: 0 auto 10px auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pseudocode-title {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-green);
+}
+
+.pseudocode-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.pseudocode-body {
+  max-width: 1640px;
+  margin: 0 auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent-green);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-main);
+  overflow-x: auto;
+  max-height: 300px;
+}
+
+/* Telemetry Bar */
+.telemetry-bar {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.metric {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metric-label {
+  color: var(--text-muted);
+}
+
+.metric-val {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.metric-val.good {
+  color: var(--accent-green);
+}
+
+.metric-val.warn {
+  color: var(--accent-amber);
+}
+
+/* Custom Rank Formula Lab Bar */
+.formula-bar {
+  background: #f0fdf4;
+  border-bottom: 1px solid #bbf7d0;
+  padding: 10px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.formula-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.formula-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-green);
+}
+
+.formula-input {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  min-width: 260px;
+  flex: 1;
+  max-width: 420px;
+  background: var(--bg-panel);
+  border-color: #86efac;
+}
+
+.formula-vars {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.formula-vars code {
+  font-family: var(--font-mono);
+  background: rgba(21, 128, 61, 0.1);
+  color: var(--accent-green);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.formula-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.formula-preset-btn {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 3px 8px;
+  background: var(--bg-panel);
+}
+
+/* Main Workspace */
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 340px 1fr 290px;
+  gap: 14px;
+  padding: 14px 20px;
+  max-width: 1680px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+@media (max-width: 1200px) {
+  main {
+    grid-template-columns: 310px 1fr;
+  }
+  .history-panel {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 820px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.panel-header {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.canvas-mode-label {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-cyan);
+}
+
+.history-cursor-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.panel-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+/* Left-Panel Mode Tabs */
+.tab-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab-btn {
+  border: none;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.tab-btn:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-main);
+}
+
+.tab-btn.active {
+  color: var(--accent-blue);
+  background: var(--bg-panel);
+  border-bottom-color: var(--accent-blue);
+}
+
+.tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Operation Buttons */
+.op-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.op-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.op-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.op-row.two-col {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.op-btn {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 8px 6px;
+  text-align: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.op-btn:hover:not(:disabled),
+.op-btn:focus:not(:disabled) {
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+  background: rgba(37, 99, 235, 0.06);
+}
+
+/* Anchored Pointer Preview Box */
+.preview-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  margin-top: auto;
+}
+
+.preview-header {
+  color: var(--accent-blue);
+  font-weight: 700;
+  margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.preview-mode-badge {
+  color: var(--accent-purple);
+}
+
+.preview-desc {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.preview-writes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-amber);
+}
+
+.preview-writes:empty {
+  display: none;
+}
+
+.preview-code {
+  color: var(--text-main);
+  white-space: pre-wrap;
+  line-height: 1.45;
+  background: var(--bg-panel);
+  padding: 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-purple);
+}
+
+/* Paste Sequence Debugger */
+.seq-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.seq-textarea {
+  background: var(--bg-input);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  min-height: 110px;
+  resize: vertical;
+}
+
+.seq-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.seq-status {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Dual Stack Canvas & Curved Motion Arrows Overlay */
+.stacks-container {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  flex: 1;
+  min-height: 460px;
+}
+
+@media (max-width: 640px) {
+  .stacks-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+.motion-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 20;
+  overflow: visible;
+  opacity: 1;
+  transition: opacity 0.85s ease-out;
+}
+
+.motion-overlay.fading {
+  opacity: 0;
+}
+
+.stack-col {
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.stack-top-bar {
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stack-name {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.stack-name-a {
+  color: var(--accent-cyan);
+}
+
+.stack-name-b {
+  color: var(--accent-amber);
+}
+
+.stack-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Pointer Variable Boxes */
+.pointer-vars {
+  padding: 10px 12px;
+  background: rgba(124, 58, 237, 0.05);
+  border-bottom: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.pointer-vars.hidden {
+  display: none;
+}
+
+.ptr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: help;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+
+.ptr-row.will-change {
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 0 1px var(--accent-amber);
+  background: #fef3c7;
+}
+
+.ptr-name {
+  color: var(--accent-purple);
+  font-weight: 700;
+  text-decoration: underline dotted rgba(124, 58, 237, 0.45);
+  text-underline-offset: 3px;
+}
+
+.ptr-val {
+  color: var(--accent-cyan);
+  font-weight: 700;
+}
+
+.ptr-val.null {
+  color: var(--text-dim);
+}
+
+/* Nodes List */
+.nodes-list {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 620px;
+  flex: 1;
+}
+
+.empty-stack {
+  margin: auto;
+  text-align: center;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  padding: 24px 12px;
+}
+
+.node-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.node-card.is-head {
+  border-left: 3px solid var(--accent-cyan);
+}
+
+.node-card.is-tail {
+  border-right: 3px solid var(--accent-purple);
+}
+
+.node-card.will-change {
+  border-color: var(--accent-amber);
+  background: #fffbeb;
+}
+
+.node-card.just-moved {
+  animation: pulseMove 0.45s ease;
+}
+
+@keyframes pulseMove {
+  0% {
+    border-color: var(--accent-green);
+    background: #dcfce7;
+  }
+  100% {
+    border-color: var(--border);
+    background: var(--bg-panel);
+  }
+}
+
+.node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.node-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.node-idx {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  min-width: 28px;
+}
+
+.node-value {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.node-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.badge-head {
+  background: rgba(8, 145, 178, 0.12);
+  color: var(--accent-cyan);
+  border: 1px solid rgba(8, 145, 178, 0.35);
+}
+
+.badge-tail {
+  background: rgba(124, 58, 237, 0.12);
+  color: var(--accent-purple);
+  border: 1px solid rgba(124, 58, 237, 0.35);
+}
+
+.badge-addr {
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--accent-blue);
+  border: 1px solid rgba(37, 99, 235, 0.25);
+}
+
+.node-ptrs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ptr-field {
+  color: var(--text-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.ptr-field span {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+/* Second struct field displayed when Custom Ranks is enabled */
+.ptr-field.rank-field {
+  background: rgba(21, 128, 61, 0.09);
+  border: 1px solid rgba(21, 128, 61, 0.28);
+  color: var(--accent-green);
+  cursor: help;
+}
+
+.ptr-field.rank-field span {
+  color: var(--accent-green);
+  font-weight: 700;
+}
+
+.ptr-field.loop-link span {
+  color: var(--accent-green);
+  font-weight: 700;
+}
+
+.ptr-field.will-change {
+  background: #fef3c7;
+  color: #92400e;
+  outline: 1px solid var(--accent-amber);
+}
+
+/* History Panel & Sorted Celebration State */
+.history-panel {
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.history-panel.is-sorted {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.history-panel.is-sorted .panel-header {
+  background: #dcfce7;
+  border-bottom-color: #86efac;
+}
+
+.history-panel.is-sorted .panel-title {
+  color: var(--accent-green);
+}
+
+.history-toolbar {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-toolbar button {
+  flex: 1;
+  font-size: 12px;
+}
+
+.history-list {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 620px;
+  flex: 1;
+}
+
+.hist-item {
+  width: 100%;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+}
+
+.hist-item:hover,
+.hist-item:focus {
+  background: var(--bg-card-hover);
+}
+
+.hist-item.active {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: var(--accent-blue);
+  font-weight: 700;
+}
+
+.history-panel.is-sorted .hist-item.active {
+  background: rgba(21, 128, 61, 0.14);
+  border-color: rgba(21, 128, 61, 0.4);
+  color: var(--accent-green);
+}
+
+.hist-item.future {
+  opacity: 0.45;
+}
+
+/* Red highlight for NO-OP history entries */
+.hist-item.noop {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.25);
+  color: var(--accent-red);
+  font-weight: 600;
+}
+
+.hist-item.noop:hover,
+.hist-item.noop:focus {
+  background: rgba(220, 38, 38, 0.14);
+}
+
+.hist-item.noop.active {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+}
+
+.noop-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  color: var(--accent-red);
+}
+
+.history-sorted-note {
+  padding: 8px 12px;
+  background: #dcfce7;
+  border-top: 1px solid #86efac;
+  color: #14532d;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shortcut-hint {
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+</style>
+</head>
+<body>
+
+  <!-- Full-viewport peripheral flash overlay (red on NO-OP, green on SORTED) -->
+  <div id="screenFlashOverlay" class="screen-flash" aria-hidden="true"></div>
+
+  <!-- Celebratory confetti particle layer (self-cleaning, pointer-events: none) -->
+  <div id="celebrationLayer" class="celebration-layer" aria-hidden="true"></div>
+
+  <!-- Top Navigation & Pedagogical Feature Toggles -->
+  <header>
+    <div class="brand">
+      <h1>push_swap_visualizer</h1>
+      <span class="tag">MODULAR SANDBOX</span>
+    </div>
+
+    <div class="header-controls">
+      <!-- Toggle 1: Show/hide simulated hex heap addresses and head/tail pointer boxes -->
+      <label class="toggle-label" title="Show or hide simulated heap addresses and head/tail pointer boxes">
+        <input type="checkbox" id="toggleMemory" checked />
+        <span>Memory Addresses</span>
+      </label>
+
+      <!-- Toggle 2: Enable custom rank/bucket display and reveal the formula lab bar -->
+      <label class="toggle-label" title="Switch node display between raw integers and custom formula ranks">
+        <input type="checkbox" id="toggleRanks" />
+        <span>Custom Ranks</span>
+      </label>
+
+      <!-- Toggle 3 (Default OFF): Show/hide multi-line C pointer assignment code in the preview box. -->
+      <label class="toggle-label" title="Optional: show multi-line C pointer assignment hints on hover">
+        <input type="checkbox" id="toggleCSnippet" />
+        <span>C Code Hints</span>
+      </label>
+
+      <!-- Underlying C Data Structure Selector -->
+      <select id="modeSelect" aria-label="Data Structure Mode">
+        <option value="doubly">Doubly Linked List</option>
+        <option value="singly">Singly Linked List</option>
+        <option value="circular_singly">Circular Singly Linked List</option>
+        <option value="circular_doubly">Circular Doubly Linked List</option>
+        <option value="array">Contiguous Array</option>
+      </select>
+
+      <button type="button" id="toggleSetupBtn">Edit / New Values</button>
+    </div>
+  </header>
+
+  <!-- Collapsible Dataset Initialization Drawer -->
+  <section class="setup-drawer" id="setupDrawer">
+    <div class="setup-grid">
+      <div class="field-group">
+        <label for="numbersInput">Initial Stack A Integers (space, comma, or newline separated)</label>
+        <textarea id="numbersInput" class="setup-textarea" placeholder="e.g. 42 -7 19 0 88 3">42 -7 19 0 88 3</textarea>
+        <div class="preset-row">
+          <span>Quick presets:</span>
+          <button type="button" class="preset-btn" data-count="3">Random 3</button>
+          <button type="button" class="preset-btn" data-count="5">Random 5</button>
+          <button type="button" class="preset-btn" data-count="10">Random 10</button>
+          <button type="button" class="preset-btn" data-count="50">Random 50</button>
+          <label class="toggle-label toggle-compact">
+            <input type="checkbox" id="allowDuplicates" />
+            <span>Allow duplicates</span>
+          </label>
+        </div>
+        <div id="inputError" class="error-box" role="alert"></div>
+      </div>
+
+      <div class="field-group setup-notes-col">
+        <div>
+          <label>Initialization Notes</label>
+          <p class="setup-note-text">
+            Each node receives a permanent 32-byte aligned simulated heap address (<code>0x7f8a1c00</code>, stride <code>0x20</code>) at initialization. Executing <code>pa</code> or <code>pb</code> moves the exact same node address between stacks rather than copying values.
+          </p>
+        </div>
+        <div class="setup-actions">
+          <button type="button" id="cancelSetupBtn">Close Panel</button>
+          <button type="button" id="initBtn" class="btn-primary">Initialize Stacks</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Completion Banner (shown whenever Stack A is sorted ascending AND Stack B is empty) -->
+  <section class="sorted-banner" id="sortedBanner" role="status">
+    <div class="sorted-banner-info">
+      <span class="sorted-badge">LIST IS SORTED</span>
+      <span id="sortedSummaryText" class="sorted-summary"></span>
+      <span class="sorted-prompt">Would you like to see the pseudo-code from your steps?</span>
+    </div>
+    <div class="sorted-actions">
+      <button type="button" id="showPseudoCodeBtn" class="btn-success">Yes, Show Pseudo-Code</button>
+      <button type="button" id="bannerDismissBtn">No</button>
+      <button type="button" id="bannerResetSameBtn">Reset Same Values</button>
+      <button type="button" id="bannerNewValuesBtn" class="btn-primary">New Values</button>
+    </div>
+  </section>
+
+  <!-- On-Demand Reconstructed Pseudo-Code Drawer (hidden until requested) -->
+  <section class="pseudocode-drawer hidden" id="pseudoCodeDrawer" aria-label="Reconstructed Pseudo-Code">
+    <div class="pseudocode-header">
+      <span class="pseudocode-title">Reconstructed Pseudo-Code (From Your Steps)</span>
+      <div class="pseudocode-actions">
+        <button type="button" id="copyPseudoCodeBtn" class="btn-primary">Copy Pseudo-Code</button>
+        <button type="button" id="closePseudoCodeBtn">Close</button>
+      </div>
+    </div>
+    <pre class="pseudocode-body" id="pseudoCodeOutput"></pre>
+  </section>
+
+  <!-- Live Telemetry Strip -->
+  <section class="telemetry-bar">
+    <div class="metric">
+      <span class="metric-label">OPS:</span>
+      <span class="metric-val" id="metricOps">0</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">NO-OPS:</span>
+      <span class="metric-val" id="metricNoOps">0</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">GLOBAL DISORDER:</span>
+      <span class="metric-val" id="metricDisorder">0.0%</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">STATUS:</span>
+      <span class="metric-val" id="metricStatus">Unsorted</span>
+    </div>
+    <!-- Automatically hidden for non-42 evaluation sizes (anything other than 3, 5, 100, 500) -->
+    <div class="metric hidden" id="benchmarkMetric">
+      <span class="metric-label">42 BENCHMARK:</span>
+      <span class="metric-val" id="metricBenchmark">-</span>
+    </div>
+  </section>
+
+  <!-- Custom Rank Formula Lab Bar (visible when Custom Ranks toggle is checked) -->
+  <section class="formula-bar hidden" id="rankFormulaBar" aria-label="Rank Formula Lab">
+    <div class="formula-main">
+      <label for="rankFormulaInput" class="formula-label">RANK FORMULA:</label>
+      <input
+        type="text"
+        id="rankFormulaInput"
+        class="formula-input"
+        value="rank"
+        spellcheck="false"
+        placeholder="e.g. floor(rank / sqrt(n))"
+      />
+      <button type="button" id="applyFormulaBtn" class="btn-primary">Apply</button>
+      <span class="formula-vars">Vars: <code>rank</code>, <code>val</code>, <code>n</code>, <code>min</code>, <code>max</code></span>
+    </div>
+
+    <div class="formula-presets">
+      <span>Presets:</span>
+      <button type="button" class="formula-preset-btn" data-formula="rank">rank (0..N-1)</button>
+      <button type="button" class="formula-preset-btn" data-formula="floor(rank / sqrt(n))">floor(rank / sqrt(n))</button>
+      <button type="button" class="formula-preset-btn" data-formula="floor(rank / (sqrt(n) * 1.4))">floor(rank / (sqrt(n)*1.4))</button>
+      <button type="button" class="formula-preset-btn" data-formula="(rank >> 0) &amp; 1">(rank &gt;&gt; 0) &amp; 1</button>
+      <button type="button" class="formula-preset-btn" data-formula="floor(sqrt(abs(val)))">floor(sqrt(abs(val)))</button>
+    </div>
+
+    <div id="formulaError" class="error-box formula-error" role="alert"></div>
+  </section>
+
+  <!-- Main 3-Column Workspace -->
+  <main>
+    <!-- Left Column: Mode Tabs (Manual Controls vs. Paste C Output) + Anchored Pointer Preview -->
+    <section class="panel">
+      <div class="tab-bar" role="tablist" aria-label="Control Mode">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="manual">
+          Manual Controls
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="sequence">
+          Paste C Output
+        </button>
+      </div>
+
+      <div class="panel-body">
+        <!-- Tab 1: Manual Push_Swap Operation Buttons -->
+        <div id="tabManual" class="tab-pane" role="tabpanel">
+          <div class="op-group">
+            <div class="op-group-label">SWAP (top 2 elements)</div>
+            <div class="op-row">
+              <button type="button" class="op-btn" data-op="sa">sa</button>
+              <button type="button" class="op-btn" data-op="sb">sb</button>
+              <button type="button" class="op-btn" data-op="ss">ss</button>
+            </div>
+          </div>
+
+          <div class="op-group">
+            <div class="op-group-label">PUSH (top element to other stack)</div>
+            <div class="op-row two-col">
+              <button type="button" class="op-btn" data-op="pa">pa</button>
+              <button type="button" class="op-btn" data-op="pb">pb</button>
+            </div>
+          </div>
+
+          <div class="op-group">
+            <div class="op-group-label">ROTATE (shift up: head &rarr; tail)</div>
+            <div class="op-row">
+              <button type="button" class="op-btn" data-op="ra">ra</button>
+              <button type="button" class="op-btn" data-op="rb">rb</button>
+              <button type="button" class="op-btn" data-op="rr">rr</button>
+            </div>
+          </div>
+
+          <div class="op-group">
+            <div class="op-group-label">REVERSE ROTATE (shift down: tail &rarr; head)</div>
+            <div class="op-row">
+              <button type="button" class="op-btn" data-op="rra">rra</button>
+              <button type="button" class="op-btn" data-op="rrb">rrb</button>
+              <button type="button" class="op-btn" data-op="rrr">rrr</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Paste-Sequence Debugger for C Program Stdout -->
+        <div id="tabSequence" class="tab-pane hidden" role="tabpanel">
+          <div class="seq-box">
+            <div class="op-group-label">PASTE PUSH_SWAP STDOUT</div>
+            <textarea id="pasteSeqInput" class="seq-textarea" placeholder="Paste push_swap stdout here, e.g.:&#10;pb&#10;pb&#10;sa&#10;ra&#10;pa&#10;pa"></textarea>
+            <div id="seqError" class="error-box seq-error" role="alert"></div>
+            <div class="seq-controls">
+              <button type="button" id="loadSeqBtn" class="btn-primary">Load &amp; Reset</button>
+              <button type="button" id="seqPrevBtn" disabled title="Step Backward">&larr; Step</button>
+              <button type="button" id="seqPlayBtn" disabled>Play</button>
+              <button type="button" id="seqNextBtn" disabled title="Step Forward">Step &rarr;</button>
+              <button type="button" id="seqRunAllBtn" disabled>Run All</button>
+            </div>
+            <div class="seq-status" id="seqStatus">No sequence loaded.</div>
+          </div>
+        </div>
+
+        <!-- Anchored Pointer-Rewiring Preview Box -->
+        <div class="preview-box" id="previewBox">
+          <div class="preview-header">
+            <span id="previewOpTitle">Hover or focus an operation</span>
+            <span id="previewModeBadge" class="preview-mode-badge">doubly</span>
+          </div>
+          <div class="preview-desc" id="previewOpDesc">
+            Hover or focus an operation button to highlight modified pointers and inspect exact address writes.
+          </div>
+          <div class="preview-writes" id="previewWrites"></div>
+          <!-- Optional Multi-line C Code Block (controlled by #toggleCSnippet, default hidden) -->
+          <pre class="preview-code hidden" id="previewOpCode">// Waiting for operation focus...</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Column: Dual-Stack Memory Canvas -->
+    <section class="panel">
+      <div class="panel-header">
+        <span class="panel-title">Dual-Stack Memory Canvas</span>
+        <span id="canvasModeLabel" class="canvas-mode-label">Mode: Doubly Linked List</span>
+      </div>
+      <div class="panel-body">
+        <div class="stacks-container" id="stacksContainer">
+          <!-- Stack A -->
+          <div class="stack-col" id="stackACol">
+            <div class="stack-top-bar">
+              <span class="stack-name stack-name-a">STACK A</span>
+              <span class="stack-count" id="stackACount">0 nodes</span>
+            </div>
+            <div class="pointer-vars" id="stackAPtrs"></div>
+            <div class="nodes-list" id="stackAList"></div>
+          </div>
+
+          <!-- Stack B -->
+          <div class="stack-col" id="stackBCol">
+            <div class="stack-top-bar">
+              <span class="stack-name stack-name-b">STACK B</span>
+              <span class="stack-count" id="stackBCount">0 nodes</span>
+            </div>
+            <div class="pointer-vars" id="stackBPtrs"></div>
+            <div class="nodes-list" id="stackBList"></div>
+          </div>
+
+          <!-- Kyle Loudon-style Curved SVG Motion Arrows Overlay -->
+          <svg id="motionOverlay" class="motion-overlay" aria-hidden="true"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Side History & Undo/Redo -->
+    <section class="panel history-panel" id="historyPanel">
+      <div class="panel-header">
+        <span class="panel-title">Operation History</span>
+        <span id="historyCursorLabel" class="history-cursor-label">0 / 0</span>
+      </div>
+      <div class="history-toolbar">
+        <button type="button" id="undoBtn" disabled>Undo</button>
+        <button type="button" id="redoBtn" disabled>Redo</button>
+        <button type="button" id="resetBtn" class="btn-danger">Clear &amp; Reset</button>
+      </div>
+      <div class="history-list" id="historyList" role="list"></div>
+      <div id="historySortedNote" class="history-sorted-note hidden" role="status">
+        <span id="historySortedText">List is sorted!</span>
+        <button type="button" id="historyPseudoCodeBtn" class="btn-success btn-mini">Pseudo-Code</button>
+      </div>
+      <div class="shortcut-hint">
+        Shortcuts: Ctrl+Z Undo | Ctrl+Y Redo | &larr;/&rarr; Step History
+      </div>
+    </section>
+  </main>
+
+  <!-- Classic scripts loaded in strict dependency order so file:// works without CORS errors -->
+<script>
+/* ===== js/constants.js ===== */
+(function (root) {
+  "use strict";
+
+  // Shared browser namespace (window.PSV) or Node CommonJS module
+  const PSV = root.PSV || (root.PSV = {});
+
+  // 32-bit signed integer limits matching C <limits.h>
+  const INT_MIN = -2147483648;
+  const INT_MAX = 2147483647;
+
+  // Guardrails to keep browser DOM rendering responsive
+  const MAX_INPUT_SIZE = 500;
+  const MAX_SEQUENCE_LENGTH = 25000;
+
+  // Simulated memory layout constants (32-byte glibc malloc chunk alignment)
+  const HEAP_BASE_ADDR = 0x7f8a1c00;
+  const HEAP_CHUNK_STRIDE = 0x20;
+  const ARRAY_A_BASE_ADDR = 0x7ffd1000;
+  const ARRAY_B_BASE_ADDR = 0x7ffd2000;
+  const INT_STRIDE = 0x04;
+
+  // Official Ecole 42 push_swap evaluation sizes (benchmarks only show for these N)
+  const EVAL_BENCHMARK_SIZES = new Set([3, 5, 100, 500]);
+
+  // =========================================================================
+  // Default UI Toggle States & Initial Rank Formula
+  // Change showCSnippet to true if you want multi-line C hints visible by default.
+  // =========================================================================
+  const DEFAULT_CONFIG = {
+    mode: "doubly",
+    showMemory: true,
+    showRanks: false,
+    defaultFormula: "rank",
+    showCSnippet: false
+  };
+
+  const VALID_OPS = new Set([
+    "sa", "sb", "ss",
+    "pa", "pb",
+    "ra", "rb", "rr",
+    "rra", "rrb", "rrr"
+  ]);
+
+  const OP_DESCRIPTIONS = {
+    sa: "Swap the first 2 elements at the top of Stack A.",
+    sb: "Swap the first 2 elements at the top of Stack B.",
+    ss: "Execute sa and sb simultaneously.",
+    pa: "Take the first element at the top of B and put it at the top of A.",
+    pb: "Take the first element at the top of A and put it at the top of B.",
+    ra: "Shift up all elements of Stack A by 1. The first element becomes the last.",
+    rb: "Shift up all elements of Stack B by 1. The first element becomes the last.",
+    rr: "Execute ra and rb simultaneously.",
+    rra: "Shift down all elements of Stack A by 1. The last element becomes the first.",
+    rrb: "Shift down all elements of Stack B by 1. The last element becomes the first.",
+    rrr: "Execute rra and rrb simultaneously."
+  };
+
+  function formatHex(num) {
+    return "0x" + num.toString(16).toLowerCase();
+  }
+
+  const exported = {
+    INT_MIN,
+    INT_MAX,
+    MAX_INPUT_SIZE,
+    MAX_SEQUENCE_LENGTH,
+    HEAP_BASE_ADDR,
+    HEAP_CHUNK_STRIDE,
+    ARRAY_A_BASE_ADDR,
+    ARRAY_B_BASE_ADDR,
+    INT_STRIDE,
+    EVAL_BENCHMARK_SIZES,
+    DEFAULT_CONFIG,
+    VALID_OPS,
+    OP_DESCRIPTIONS,
+    formatHex
+  };
+
+  Object.assign(PSV, exported);
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exported;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* ===== js/validator.js ===== */
+(function (root) {
+  "use strict";
+
+  const PSV = root.PSV || (root.PSV = {});
+  const Constants = typeof require === "function" ? require("./constants.js") : PSV;
+  const {
+    INT_MIN,
+    INT_MAX,
+    MAX_INPUT_SIZE,
+    MAX_SEQUENCE_LENGTH,
+    VALID_OPS
+  } = Constants;
+
+  /**
+   * Parses space/comma/newline separated integers and enforces 32-bit bounds
+   * and optional uniqueness rules.
+   */
+  function parseAndValidateNumbers(rawText, allowDups) {
+    const cleaned = rawText.replace(/["']/g, " ").trim();
+    if (!cleaned) {
+      return { error: "Error: Input is empty. Enter at least one integer." };
+    }
+
+    const tokens = cleaned.split(/[\s,]+/).filter(Boolean);
+    if (tokens.length === 0) {
+      return { error: "Error: No integers found. Enter valid integer tokens." };
+    }
+    if (tokens.length > MAX_INPUT_SIZE) {
+      return { error: `Error: Too many integers (${tokens.length}). Maximum allowed is ${MAX_INPUT_SIZE}.` };
+    }
+
+    const values = [];
+    const seen = new Set();
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (!/^[+-]?\d+$/.test(tok)) {
+        return { error: `Error: "${tok}" is not a valid integer.` };
+      }
+      const num = Number(tok);
+      if (!Number.isSafeInteger(num) || num < INT_MIN || num > INT_MAX) {
+        return { error: `Error: "${tok}" exceeds 32-bit signed integer limits (INT_MIN..INT_MAX).` };
+      }
+      if (!allowDups && seen.has(num)) {
+        return { error: `Error: Duplicate integer "${num}" detected (enable "Allow duplicates" to permit).` };
+      }
+      seen.add(num);
+      values.push(num);
+    }
+
+    return { values };
+  }
+
+  /**
+   * Parses raw stdout from a student's C push_swap executable.
+   */
+  function parseAndValidateSequence(rawText) {
+    const cleaned = rawText.trim();
+    if (!cleaned) {
+      return { error: "Error: Paste one or more instructions before loading." };
+    }
+
+    const tokens = cleaned.split(/\s+/).map((t) => t.toLowerCase()).filter(Boolean);
+    if (tokens.length === 0) {
+      return { error: "Error: No instructions found." };
+    }
+    if (tokens.length > MAX_SEQUENCE_LENGTH) {
+      return { error: `Error: Sequence too long (${tokens.length} ops). Maximum allowed is ${MAX_SEQUENCE_LENGTH}.` };
+    }
+
+    for (let i = 0; i < tokens.length; i++) {
+      if (!VALID_OPS.has(tokens[i])) {
+        return { error: `Error: Invalid instruction "${tokens[i]}" at position #${i + 1}.` };
+      }
+    }
+
+    return { ops: tokens };
+  }
+
+  /**
+   * Generates a set of unique random integers for preset buttons.
+   */
+  function generateRandomValues(count) {
+    const pool = new Set();
+    const range = Math.max(400, count * 4);
+    const offset = Math.floor(range / 3);
+    while (pool.size < count) {
+      pool.add(Math.floor(Math.random() * range) - offset);
+    }
+    return Array.from(pool);
+  }
+
+  // =========================================================================
+  // Safe Recursive-Descent Math Evaluator for User Rank Formulas
+  // Evaluates expressions without eval() or new Function().
+  // =========================================================================
+  const MATH_FUNCS = {
+    sqrt: { arity: 1, fn: (a) => Math.sqrt(a) },
+    floor: { arity: 1, fn: (a) => Math.floor(a) },
+    ceil: { arity: 1, fn: (a) => Math.ceil(a) },
+    round: { arity: 1, fn: (a) => Math.round(a) },
+    abs: { arity: 1, fn: (a) => Math.abs(a) },
+    log2: { arity: 1, fn: (a) => Math.log2(a) },
+    log10: { arity: 1, fn: (a) => Math.log10(a) },
+    pow: { arity: 2, fn: (a, b) => Math.pow(a, b) },
+    min: { arity: 2, fn: (a, b) => Math.min(a, b) },
+    max: { arity: 2, fn: (a, b) => Math.max(a, b) }
+  };
+
+  function tokenizeFormula(src) {
+    const tokens = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+      if (/\d/.test(ch) || (ch === "." && /\d/.test(src[i + 1] || ""))) {
+        const match = src.slice(i).match(/^\d+(\.\d+)?/);
+        tokens.push({ type: "num", value: Number(match[0]) });
+        i += match[0].length;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(ch)) {
+        const match = src.slice(i).match(/^[A-Za-z_][A-Za-z0-9_.]*/);
+        const rawIdent = match[0].startsWith("Math.") ? match[0].slice(5) : match[0];
+        tokens.push({ type: "ident", value: rawIdent });
+        i += match[0].length;
+        continue;
+      }
+      const three = src.slice(i, i + 3);
+      if (three === ">>>") {
+        tokens.push({ type: "op", value: three });
+        i += 3;
+        continue;
+      }
+      const two = src.slice(i, i + 2);
+      if (two === "<<" || two === ">>" || two === "**") {
+        tokens.push({ type: "op", value: two });
+        i += 2;
+        continue;
+      }
+      if ("+-*/%&|^~(),".includes(ch)) {
+        tokens.push({ type: ch === "(" || ch === ")" || ch === "," ? ch : "op", value: ch });
+        i++;
+        continue;
+      }
+      return { error: `Error: Unexpected character "${ch}" in formula.` };
+    }
+    return { tokens };
+  }
+
+  /**
+   * Validates and compiles a user rank formula into a reusable evaluator fn(vars).
+   */
+  function compileRankFormula(rawFormula) {
+    const trimmed = String(rawFormula || "").trim();
+    if (!trimmed) {
+      return { error: "Error: Rank formula cannot be empty." };
+    }
+
+    const lexed = tokenizeFormula(trimmed);
+    if (lexed.error) return { error: lexed.error };
+    const tokens = lexed.tokens;
+    if (tokens.length === 0) {
+      return { error: "Error: Rank formula cannot be empty." };
+    }
+
+    function evaluateWithVars(vars) {
+      let pos = 0;
+
+      function peek() {
+        return tokens[pos];
+      }
+
+      function consume() {
+        return tokens[pos++];
+      }
+
+      function parseBitOr() {
+        let left = parseBitXor();
+        while (peek() && peek().type === "op" && peek().value === "|") {
+          consume();
+          left = (left | parseBitXor());
+        }
+        return left;
+      }
+
+      function parseBitXor() {
+        let left = parseBitAnd();
+        while (peek() && peek().type === "op" && peek().value === "^") {
+          consume();
+          left = (left ^ parseBitAnd());
+        }
+        return left;
+      }
+
+      function parseBitAnd() {
+        let left = parseShift();
+        while (peek() && peek().type === "op" && peek().value === "&") {
+          consume();
+          left = (left & parseShift());
+        }
+        return left;
+      }
+
+      function parseShift() {
+        let left = parseAddSub();
+        while (peek() && peek().type === "op" && (peek().value === "<<" || peek().value === ">>" || peek().value === ">>>")) {
+          const op = consume().value;
+          const right = parseAddSub();
+          if (op === "<<") left = left << right;
+          else if (op === ">>") left = left >> right;
+          else left = left >>> right;
+        }
+        return left;
+      }
+
+      function parseAddSub() {
+        let left = parseMulDiv();
+        while (peek() && peek().type === "op" && (peek().value === "+" || peek().value === "-")) {
+          const op = consume().value;
+          const right = parseMulDiv();
+          left = op === "+" ? left + right : left - right;
+        }
+        return left;
+      }
+
+      function parseMulDiv() {
+        let left = parsePow();
+        while (peek() && peek().type === "op" && (peek().value === "*" || peek().value === "/" || peek().value === "%")) {
+          const op = consume().value;
+          const right = parsePow();
+          if (op === "*") left = left * right;
+          else if (op === "/") left = left / right;
+          else left = left % right;
+        }
+        return left;
+      }
+
+      function parsePow() {
+        const base = parseUnary();
+        if (peek() && peek().type === "op" && peek().value === "**") {
+          consume();
+          return Math.pow(base, parsePow());
+        }
+        return base;
+      }
+
+      function parseUnary() {
+        if (peek() && peek().type === "op" && (peek().value === "+" || peek().value === "-" || peek().value === "~")) {
+          const op = consume().value;
+          const val = parseUnary();
+          if (op === "+") return +val;
+          if (op === "-") return -val;
+          return ~val;
+        }
+        return parsePrimary();
+      }
+
+      function parsePrimary() {
+        const tok = peek();
+        if (!tok) {
+          throw new Error("Unexpected end of formula.");
+        }
+
+        if (tok.type === "num") {
+          consume();
+          return tok.value;
+        }
+
+        if (tok.type === "(") {
+          consume();
+          const val = parseBitOr();
+          if (!peek() || peek().type !== ")") {
+            throw new Error("Missing closing parenthesis ')'.");
+          }
+          consume();
+          return val;
+        }
+
+        if (tok.type === "ident") {
+          const name = consume().value;
+          // Function call
+          if (peek() && peek().type === "(") {
+            const spec = MATH_FUNCS[name];
+            if (!spec) {
+              throw new Error(`Unknown function "${name}()".`);
+            }
+            consume(); // '('
+            const args = [];
+            if (!peek() || peek().type !== ")") {
+              args.push(parseBitOr());
+              while (peek() && peek().type === ",") {
+                consume();
+                args.push(parseBitOr());
+              }
+            }
+            if (!peek() || peek().type !== ")") {
+              throw new Error(`Missing ')' after ${name}(...) arguments.`);
+            }
+            consume();
+            if (args.length !== spec.arity) {
+              throw new Error(`Function "${name}" expects ${spec.arity} argument(s), got ${args.length}.`);
+            }
+            return spec.fn(...args);
+          }
+
+          // Variable lookup
+          if (Object.prototype.hasOwnProperty.call(vars, name)) {
+            return vars[name];
+          }
+          throw new Error(`Unknown variable "${name}". Allowed: rank, val, n, min, max.`);
+        }
+
+        throw new Error(`Unexpected token "${tok.value}".`);
+      }
+
+      const result = parseBitOr();
+      if (pos < tokens.length) {
+        throw new Error(`Unexpected trailing token "${tokens[pos].value}".`);
+      }
+      return result;
+    }
+
+    // Dry-run syntax and arity check before accepting the formula
+    try {
+      evaluateWithVars({ rank: 0, i: 0, val: 1, x: 1, n: 1, N: 1, min: 1, max: 1 });
+    } catch (err) {
+      return { error: `Error: ${err.message}` };
+    }
+
+    return { evaluate: evaluateWithVars, formula: trimmed };
+  }
+
+  const exported = {
+    parseAndValidateNumbers,
+    parseAndValidateSequence,
+    generateRandomValues,
+    compileRankFormula
+  };
+
+  Object.assign(PSV, exported);
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exported;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* ===== js/adapters.js ===== */
+(function (root) {
+  "use strict";
+
+  const PSV = root.PSV || (root.PSV = {});
+  const Constants = typeof require === "function" ? require("./constants.js") : PSV;
+  const {
+    ARRAY_A_BASE_ADDR,
+    ARRAY_B_BASE_ADDR,
+    INT_STRIDE,
+    formatHex
+  } = Constants;
+
+  const NULL_STR = "0x0 (NULL)";
+
+  const C_SNIPPETS = {
+    doubly: {
+      swap: [
+        "t_node *first = *head;",
+        "t_node *second = first->next;",
+        "first->next = second->next;",
+        "if (second->next) second->next->prev = first;",
+        "else *tail = first;",
+        "second->prev = NULL;",
+        "second->next = first;",
+        "first->prev = second;",
+        "*head = second;"
+      ].join("\n"),
+      push: [
+        "t_node *node = *src_head;",
+        "*src_head = node->next;",
+        "if (*src_head) (*src_head)->prev = NULL;",
+        "else *src_tail = NULL;",
+        "node->next = *dst_head;",
+        "node->prev = NULL;",
+        "if (*dst_head) (*dst_head)->prev = node;",
+        "else *dst_tail = node;",
+        "*dst_head = node;"
+      ].join("\n"),
+      rotate: [
+        "t_node *first = *head;",
+        "*head = first->next;",
+        "(*head)->prev = NULL;",
+        "first->next = NULL;",
+        "first->prev = *tail;",
+        "(*tail)->next = first;",
+        "*tail = first;"
+      ].join("\n"),
+      rrotate: [
+        "t_node *last = *tail;",
+        "*tail = last->prev;",
+        "(*tail)->next = NULL;",
+        "last->prev = NULL;",
+        "last->next = *head;",
+        "(*head)->prev = last;",
+        "*head = last;"
+      ].join("\n")
+    },
+    singly: {
+      swap: [
+        "t_node *first = *head;",
+        "t_node *second = first->next;",
+        "first->next = second->next;",
+        "second->next = first;",
+        "*head = second;"
+      ].join("\n"),
+      push: [
+        "t_node *node = *src_head;",
+        "*src_head = node->next;",
+        "node->next = *dst_head;",
+        "*dst_head = node;"
+      ].join("\n"),
+      rotate: [
+        "t_node *first = *head;",
+        "t_node *last = *head;",
+        "while (last->next) last = last->next;",
+        "*head = first->next;",
+        "first->next = NULL;",
+        "last->next = first;"
+      ].join("\n"),
+      rrotate: [
+        "t_node *prev = NULL;",
+        "t_node *last = *head;",
+        "while (last->next) { prev = last; last = last->next; }",
+        "prev->next = NULL;",
+        "last->next = *head;",
+        "*head = last;"
+      ].join("\n")
+    },
+    circular_singly: {
+      swap: [
+        "t_node *first = *head;",
+        "t_node *second = first->next;",
+        "if (second->next == first) { *head = second; return ; }",
+        "t_node *tail = *head;",
+        "while (tail->next != *head) tail = tail->next;",
+        "first->next = second->next;",
+        "second->next = first;",
+        "tail->next = second;",
+        "*head = second;"
+      ].join("\n"),
+      push: [
+        "t_node *node = *src_head;",
+        "if (node->next == node) *src_head = NULL;",
+        "else {",
+        "  t_node *st = *src_head;",
+        "  while (st->next != *src_head) st = st->next;",
+        "  *src_head = node->next; st->next = *src_head;",
+        "}",
+        "if (!*dst_head) { node->next = node; *dst_head = node; }",
+        "else {",
+        "  t_node *dt = *dst_head;",
+        "  while (dt->next != *dst_head) dt = dt->next;",
+        "  node->next = *dst_head; dt->next = node; *dst_head = node;",
+        "}"
+      ].join("\n"),
+      rotate: [
+        "// O(1) rotation: tail->next already points to *head",
+        "*head = (*head)->next;"
+      ].join("\n"),
+      rrotate: [
+        "t_node *prev = *head;",
+        "while (prev->next->next != *head) prev = prev->next;",
+        "*head = prev->next;"
+      ].join("\n")
+    },
+    circular_doubly: {
+      swap: [
+        "t_node *first = *head;",
+        "t_node *second = first->next;",
+        "if (second->next == first) { *head = second; return ; }",
+        "t_node *tail = first->prev;",
+        "first->next = second->next;",
+        "second->next->prev = first;",
+        "second->prev = tail;",
+        "tail->next = second;",
+        "second->next = first;",
+        "first->prev = second;",
+        "*head = second;"
+      ].join("\n"),
+      push: [
+        "t_node *node = *src_head;",
+        "if (node->next == node) *src_head = NULL;",
+        "else {",
+        "  node->prev->next = node->next;",
+        "  node->next->prev = node->prev;",
+        "  *src_head = node->next;",
+        "}",
+        "if (!*dst_head) { node->next = node; node->prev = node; *dst_head = node; }",
+        "else {",
+        "  t_node *dt = (*dst_head)->prev;",
+        "  node->next = *dst_head; node->prev = dt;",
+        "  dt->next = node; (*dst_head)->prev = node; *dst_head = node;",
+        "}"
+      ].join("\n"),
+      rotate: [
+        "// O(1) rotation: ring is already closed",
+        "*head = (*head)->next;"
+      ].join("\n"),
+      rrotate: [
+        "// O(1) reverse rotation via head->prev",
+        "*head = (*head)->prev;"
+      ].join("\n")
+    },
+    array: {
+      swap: [
+        "int tmp = arr[0];",
+        "arr[0] = arr[1];",
+        "arr[1] = tmp;"
+      ].join("\n"),
+      push: [
+        "int val = src[0];",
+        "memmove(src, src + 1, (src_len - 1) * sizeof(int));",
+        "memmove(dst + 1, dst, dst_len * sizeof(int));",
+        "dst[0] = val;"
+      ].join("\n"),
+      rotate: [
+        "int first = arr[0];",
+        "memmove(arr, arr + 1, (len - 1) * sizeof(int));",
+        "arr[len - 1] = first;"
+      ].join("\n"),
+      rrotate: [
+        "int last = arr[len - 1];",
+        "memmove(arr + 1, arr, (len - 1) * sizeof(int));",
+        "arr[0] = last;"
+      ].join("\n")
+    }
+  };
+
+  function getOpCategory(op) {
+    if (op === "pa" || op === "pb") return "push";
+    if (op === "ra" || op === "rb" || op === "rr") return "rotate";
+    if (op === "rra" || op === "rrb" || op === "rrr") return "rrotate";
+    return "swap";
+  }
+
+  function buildStateSnapshot(mode, stackA, stackB) {
+    const ptrs = {};
+    const nodeFields = {};
+
+    function recordStack(stack, key) {
+      const k = stack.length;
+      if (mode === "array") {
+        const base = key === "A" ? ARRAY_A_BASE_ADDR : ARRAY_B_BASE_ADDR;
+        ptrs[`${key}:arr`] = `${formatHex(base)} (size=${k})`;
+        stack.forEach((node, i) => {
+          nodeFields[node.id] = {
+            slot: `${formatHex(base + i * INT_STRIDE)} = ${node.value}`
+          };
+        });
+        return;
+      }
+
+      ptrs[`${key}:head`] = k > 0 ? stack[0].heapAddr : NULL_STR;
+      if (mode === "doubly") {
+        ptrs[`${key}:tail`] = k > 0 ? stack[k - 1].heapAddr : NULL_STR;
+      }
+
+      stack.forEach((node, i) => {
+        const fields = {};
+        if (mode === "singly") {
+          fields.next = i === k - 1 ? NULL_STR : stack[i + 1].heapAddr;
+        } else if (mode === "doubly") {
+          fields.prev = i === 0 ? NULL_STR : stack[i - 1].heapAddr;
+          fields.next = i === k - 1 ? NULL_STR : stack[i + 1].heapAddr;
+        } else if (mode === "circular_singly") {
+          fields.next = stack[(i + 1) % k].heapAddr;
+        } else if (mode === "circular_doubly") {
+          fields.prev = stack[(i - 1 + k) % k].heapAddr;
+          fields.next = stack[(i + 1) % k].heapAddr;
+        }
+        nodeFields[node.id] = fields;
+      });
+    }
+
+    recordStack(stackA, "A");
+    recordStack(stackB, "B");
+    return { ptrs, nodeFields };
+  }
+
+  function diffSnapshots(before, after, mode) {
+    const writes = [];
+
+    for (const [ptrKey, oldVal] of Object.entries(before.ptrs)) {
+      const newVal = after.ptrs[ptrKey];
+      if (oldVal !== newVal) {
+        const [stackKey, ptrName] = ptrKey.split(":");
+        writes.push({
+          target: "ptr",
+          stackKey,
+          ptrName,
+          field: ptrName,
+          label: `*${ptrName}_${stackKey.toLowerCase()}`,
+          oldValue: oldVal,
+          newValue: newVal
+        });
+      }
+    }
+
+    for (const [nodeId, beforeFields] of Object.entries(before.nodeFields)) {
+      const afterFields = after.nodeFields[nodeId] || {};
+      for (const [field, oldVal] of Object.entries(beforeFields)) {
+        const newVal = afterFields[field];
+        if (newVal !== undefined && oldVal !== newVal) {
+          writes.push({
+            target: "node",
+            nodeId,
+            field,
+            label: mode === "array" ? `slot(${nodeId})` : `${nodeId}->${field}`,
+            oldValue: oldVal,
+            newValue: newVal
+          });
+        }
+      }
+    }
+
+    return writes;
+  }
+
+  function createAdapter(id, label, options) {
+    return {
+      id,
+      label,
+      hasTailPointer: Boolean(options.hasTailPointer),
+      isArray: Boolean(options.isArray),
+
+      getPointerBoxes(stack, stackKey) {
+        const k = stack.length;
+        const suffix = stackKey.toLowerCase();
+        if (this.isArray) {
+          const base = stackKey === "A" ? ARRAY_A_BASE_ADDR : ARRAY_B_BASE_ADDR;
+          return [
+            {
+              ptrKey: `${stackKey}:arr`,
+              name: `int *arr_${suffix}`,
+              note: ` (contiguous buffer, size = ${k})`,
+              value: formatHex(base),
+              isNull: false
+            }
+          ];
+        }
+
+        const boxes = [
+          {
+            ptrKey: `${stackKey}:head`,
+            name: `t_node *head_${suffix}`,
+            note: " (stores address only)",
+            value: k > 0 ? stack[0].heapAddr : NULL_STR,
+            isNull: k === 0
+          }
+        ];
+
+        if (this.hasTailPointer) {
+          boxes.push({
+            ptrKey: `${stackKey}:tail`,
+            name: `t_node *tail_${suffix}`,
+            note: " (stores address only)",
+            value: k > 0 ? stack[k - 1].heapAddr : NULL_STR,
+            isNull: k === 0
+          });
+        }
+        return boxes;
+      },
+
+      getNodeDisplay(stack, index, stackKey) {
+        const k = stack.length;
+        const node = stack[index];
+        if (this.isArray) {
+          const base = stackKey === "A" ? ARRAY_A_BASE_ADDR : ARRAY_B_BASE_ADDR;
+          return {
+            addrBadge: `${formatHex(base + index * INT_STRIDE)} (+0x${(index * INT_STRIDE).toString(16)})`,
+            isHead: index === 0,
+            isTail: false,
+            fields: []
+          };
+        }
+
+        const fields = [];
+        if (id === "singly") {
+          fields.push({
+            name: "next",
+            value: index === k - 1 ? NULL_STR : stack[index + 1].heapAddr,
+            isLoop: false
+          });
+        } else if (id === "doubly") {
+          fields.push({
+            name: "prev",
+            value: index === 0 ? NULL_STR : stack[index - 1].heapAddr,
+            isLoop: false
+          });
+          fields.push({
+            name: "next",
+            value: index === k - 1 ? NULL_STR : stack[index + 1].heapAddr,
+            isLoop: false
+          });
+        } else if (id === "circular_singly") {
+          const isLast = index === k - 1;
+          fields.push({
+            name: "next",
+            value: stack[(index + 1) % k].heapAddr + (isLast ? " (head)" : ""),
+            isLoop: isLast
+          });
+        } else if (id === "circular_doubly") {
+          const isFirst = index === 0;
+          const isLast = index === k - 1;
+          fields.push({
+            name: "prev",
+            value: stack[(index - 1 + k) % k].heapAddr + (isFirst ? " (tail)" : ""),
+            isLoop: isFirst
+          });
+          fields.push({
+            name: "next",
+            value: stack[(index + 1) % k].heapAddr + (isLast ? " (head)" : ""),
+            isLoop: isLast
+          });
+        }
+
+        return {
+          addrBadge: node.heapAddr,
+          isHead: index === 0,
+          isTail: this.hasTailPointer && index === k - 1,
+          fields
+        };
+      },
+
+      getCSnippet(op) {
+        return C_SNIPPETS[id][getOpCategory(op)];
+      },
+
+      planOperation(beforeStacks, afterStacks, op) {
+        const beforeSnap = buildStateSnapshot(id, beforeStacks.stackA, beforeStacks.stackB);
+        const afterSnap = buildStateSnapshot(id, afterStacks.stackA, afterStacks.stackB);
+        return {
+          op,
+          mode: id,
+          snippet: this.getCSnippet(op),
+          writes: diffSnapshots(beforeSnap, afterSnap, id)
+        };
+      }
+    };
+  }
+
+  const MODE_ADAPTERS = {
+    doubly: createAdapter("doubly", "Doubly Linked List", { hasTailPointer: true }),
+    singly: createAdapter("singly", "Singly Linked List", { hasTailPointer: false }),
+    circular_singly: createAdapter("circular_singly", "Circular Singly Linked List", { hasTailPointer: false }),
+    circular_doubly: createAdapter("circular_doubly", "Circular Doubly Linked List", { hasTailPointer: false }),
+    array: createAdapter("array", "Contiguous Array", { isArray: true })
+  };
+
+  const exported = { MODE_ADAPTERS };
+  Object.assign(PSV, exported);
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exported;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* ===== js/engine.js ===== */
+(function (root) {
+  "use strict";
+
+  const PSV = root.PSV || (root.PSV = {});
+  const Constants = typeof require === "function" ? require("./constants.js") : PSV;
+  const Validator = typeof require === "function" ? require("./validator.js") : PSV;
+
+  const {
+    HEAP_BASE_ADDR,
+    HEAP_CHUNK_STRIDE,
+    EVAL_BENCHMARK_SIZES,
+    formatHex
+  } = Constants;
+  const { compileRankFormula } = Validator;
+
+  function swapTop(arr) {
+    if (arr.length < 2) return { next: arr, changed: false, moved: [] };
+    const next = [arr[1], arr[0], ...arr.slice(2)];
+    return { next, changed: true, moved: [arr[1].id, arr[0].id] };
+  }
+
+  function rotateUp(arr) {
+    if (arr.length < 2) return { next: arr, changed: false, moved: [] };
+    const next = [...arr.slice(1), arr[0]];
+    return { next, changed: true, moved: [arr[0].id] };
+  }
+
+  function rotateDown(arr) {
+    if (arr.length < 2) return { next: arr, changed: false, moved: [] };
+    const last = arr[arr.length - 1];
+    const next = [last, ...arr.slice(0, arr.length - 1)];
+    return { next, changed: true, moved: [last.id] };
+  }
+
+  function pushTop(src, dst) {
+    if (src.length === 0) {
+      return { nextSrc: src, nextDst: dst, changed: false, moved: [] };
+    }
+    const top = src[0];
+    return {
+      nextSrc: src.slice(1),
+      nextDst: [top, ...dst],
+      changed: true,
+      moved: [top.id]
+    };
+  }
+
+  // Table-driven dispatch for all 11 valid push_swap instructions
+  const OP_HANDLERS = {
+    sa: ({ stackA, stackB }) => {
+      const a = swapTop(stackA);
+      return { stackA: a.next, stackB, changed: a.changed, moved: a.moved };
+    },
+    sb: ({ stackA, stackB }) => {
+      const b = swapTop(stackB);
+      return { stackA, stackB: b.next, changed: b.changed, moved: b.moved };
+    },
+    ss: ({ stackA, stackB }) => {
+      const a = swapTop(stackA);
+      const b = swapTop(stackB);
+      return {
+        stackA: a.next,
+        stackB: b.next,
+        changed: a.changed || b.changed,
+        moved: [...a.moved, ...b.moved]
+      };
+    },
+    pa: ({ stackA, stackB }) => {
+      const p = pushTop(stackB, stackA);
+      return { stackA: p.nextDst, stackB: p.nextSrc, changed: p.changed, moved: p.moved };
+    },
+    pb: ({ stackA, stackB }) => {
+      const p = pushTop(stackA, stackB);
+      return { stackA: p.nextSrc, stackB: p.nextDst, changed: p.changed, moved: p.moved };
+    },
+    ra: ({ stackA, stackB }) => {
+      const a = rotateUp(stackA);
+      return { stackA: a.next, stackB, changed: a.changed, moved: a.moved };
+    },
+    rb: ({ stackA, stackB }) => {
+      const b = rotateUp(stackB);
+      return { stackA, stackB: b.next, changed: b.changed, moved: b.moved };
+    },
+    rr: ({ stackA, stackB }) => {
+      const a = rotateUp(stackA);
+      const b = rotateUp(stackB);
+      return {
+        stackA: a.next,
+        stackB: b.next,
+        changed: a.changed || b.changed,
+        moved: [...a.moved, ...b.moved]
+      };
+    },
+    rra: ({ stackA, stackB }) => {
+      const a = rotateDown(stackA);
+      return { stackA: a.next, stackB, changed: a.changed, moved: a.moved };
+    },
+    rrb: ({ stackA, stackB }) => {
+      const b = rotateDown(stackB);
+      return { stackA, stackB: b.next, changed: b.changed, moved: b.moved };
+    },
+    rrr: ({ stackA, stackB }) => {
+      const a = rotateDown(stackA);
+      const b = rotateDown(stackB);
+      return {
+        stackA: a.next,
+        stackB: b.next,
+        changed: a.changed || b.changed,
+        moved: [...a.moved, ...b.moved]
+      };
+    }
+  };
+
+  /**
+   * Pure state transition: returns new stack arrays without mutating inputs.
+   */
+  function applyOp(stacks, op) {
+    const handler = OP_HANDLERS[op];
+    if (!handler) {
+      return { stackA: stacks.stackA, stackB: stacks.stackB, changed: false, moved: [] };
+    }
+    return handler(stacks);
+  }
+
+  /**
+   * Evaluates a user formula across all nodes and updates node.customRank in place.
+   * Returns { minRank, maxRank } on success or { error } if evaluation fails.
+   */
+  function applyRankFormula(nodes, rawFormula) {
+    const compiled = compileRankFormula(rawFormula);
+    if (compiled.error) {
+      return { error: compiled.error };
+    }
+
+    const n = nodes.length;
+    if (n === 0) {
+      return { minRank: 0, maxRank: 0 };
+    }
+
+    const minVal = Math.min(...nodes.map((node) => node.value));
+    const maxVal = Math.max(...nodes.map((node) => node.value));
+    const computed = [];
+
+    for (let k = 0; k < n; k++) {
+      const node = nodes[k];
+      let rawResult;
+      try {
+        rawResult = compiled.evaluate({
+          rank: node.baseRank,
+          i: node.baseRank,
+          val: node.value,
+          x: node.value,
+          n,
+          N: n,
+          min: minVal,
+          max: maxVal
+        });
+      } catch (err) {
+        return { error: `Error: ${err.message}` };
+      }
+
+      if (!Number.isFinite(rawResult)) {
+        return { error: `Error: Formula produced "${rawResult}" for value ${node.value} (check division by zero or sqrt of negative).` };
+      }
+
+      // Format integers cleanly and round non-integers to 3 decimal places
+      const cleanVal = Number.isInteger(rawResult)
+        ? rawResult
+        : Number(rawResult.toFixed(3));
+      computed.push(cleanVal);
+    }
+
+    for (let k = 0; k < n; k++) {
+      nodes[k].customRank = computed[k];
+    }
+
+    return {
+      minRank: Math.min(...computed),
+      maxRank: Math.max(...computed)
+    };
+  }
+
+  /**
+   * Creates permanent node objects with fixed simulated heap addresses,
+   * base sorted index (0..N-1), and initial customRank evaluated from formula.
+   */
+  function createNodes(values, formula = "rank") {
+    const indexed = values.map((value, idx) => ({ value, idx }));
+    indexed.sort((a, b) => (a.value !== b.value ? a.value - b.value : a.idx - b.idx));
+
+    const baseRanks = new Array(values.length);
+    indexed.forEach((item, sortedRank) => {
+      baseRanks[item.idx] = sortedRank;
+    });
+
+    const nodes = values.map((value, idx) => ({
+      id: `node_${idx}`,
+      value,
+      baseRank: baseRanks[idx],
+      customRank: baseRanks[idx],
+      heapAddr: formatHex(HEAP_BASE_ADDR + idx * HEAP_CHUNK_STRIDE)
+    }));
+
+    applyRankFormula(nodes, formula);
+    return nodes;
+  }
+
+  function countInversions(nodes) {
+    let inv = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        if (nodes[i].value > nodes[j].value) inv++;
+      }
+    }
+    return inv;
+  }
+
+  /**
+   * Computes inversion disorder across Stack A and accounts for unresolved
+   * elements still parked in Stack B.
+   */
+  function computeDisorder(stackA, stackB) {
+    const totalCount = stackA.length + stackB.length;
+    if (totalCount < 2) return 0;
+
+    const totalPairs = (totalCount * (totalCount - 1)) / 2;
+    const invA = countInversions(stackA);
+    const invB = countInversions(stackB);
+    const unresolvedDisorder = Math.min(totalPairs, invA + invB + stackB.length);
+    return (unresolvedDisorder / totalPairs) * 100;
+  }
+
+  function isStackSorted(stackA, stackB, allowDups) {
+    if (stackB.length > 0) return false;
+    for (let i = 0; i < stackA.length - 1; i++) {
+      if (allowDups) {
+        if (stackA[i].value > stackA[i + 1].value) return false;
+      } else if (stackA[i].value >= stackA[i + 1].value) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Returns 42 evaluation thresholds only for official benchmark sizes
+   * (3, 5, 100, 500), and null for all other sizes.
+   */
+  function getBenchmarkText(n, ops) {
+    if (!EVAL_BENCHMARK_SIZES.has(n)) return null;
+    if (n === 3) return `${ops} / 3 max`;
+    if (n === 5) return `${ops} / 12 max`;
+    if (n === 100) return `${ops} (<= 700 for 100%, <= 1100 pass)`;
+    if (n === 500) return `${ops} (<= 5500 for 100%, <= 8500 pass)`;
+    return null;
+  }
+
+  const exported = {
+    applyOp,
+    applyRankFormula,
+    createNodes,
+    computeDisorder,
+    isStackSorted,
+    getBenchmarkText
+  };
+
+  Object.assign(PSV, exported);
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exported;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* ===== js/renderer.js ===== */
+(function (root) {
+  "use strict";
+
+  const PSV = root.PSV || (root.PSV = {});
+  const Constants = typeof require === "function" ? require("./constants.js") : PSV;
+  const Adapters = typeof require === "function" ? require("./adapters.js") : PSV;
+  const Engine = typeof require === "function" ? require("./engine.js") : PSV;
+
+  const { OP_DESCRIPTIONS } = Constants;
+  const { MODE_ADAPTERS } = Adapters;
+  const { applyOp, computeDisorder, isStackSorted, getBenchmarkText } = Engine;
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+    /**
+   * Deterministically translates an execution trace into a hardcoded
+   * pseudo-code sequence with run-length loop folding and a clear disclaimer.
+   */
+  function reconstructPseudoCode(historySlice) {
+    const disclaimerLines = [
+      `// =========================================================================`,
+      `// DISCLAIMER: HARDCODED TRACE ONLY — DO NOT USE DIRECTLY IN ANY PROJECT.`,
+      `// This pseudo-code is generated strictly from your previous steps and`,
+      `// ONLY works for the exact values and steps you used previously.`,
+      `// =========================================================================`
+    ];
+
+    if (!Array.isArray(historySlice) || historySlice.length === 0) {
+      return [
+        ...disclaimerLines,
+        `ALGORITHM user_push_swap(stack_a, stack_b):`,
+        `    return`
+      ].join("\n");
+    }
+
+    const initA = historySlice[0].stackA || [];
+    const n = initA.length;
+    const effectiveSteps = [];
+
+    for (let i = 1; i < historySlice.length; i++) {
+      const prev = historySlice[i - 1];
+      const curr = historySlice[i];
+      if (!curr.isNoOp) {
+        effectiveSteps.push({
+          op: curr.op,
+          prevA: prev.stackA,
+          prevB: prev.stackB
+        });
+      }
+    }
+
+    if (effectiveSteps.length === 0) {
+      return [
+        ...disclaimerLines,
+        `ALGORITHM user_push_swap(stack_a, stack_b):`,
+        `    // Input stack_a (N = ${n}) is already sorted in ascending order.`,
+        `    if is_sorted(stack_a) and is_empty(stack_b):`,
+        `        return`
+      ].join("\n");
+    }
+
+    function inferGuard(step) {
+      const { op, prevA, prevB } = step;
+      const lenA = prevA.length;
+      const lenB = prevB.length;
+
+      if (op === "sa" && lenA >= 2 && prevA[0].baseRank > prevA[1].baseRank) {
+        return "if stack_a[0] > stack_a[1]:";
+      }
+      if (op === "sb" && lenB >= 2 && prevB[0].baseRank < prevB[1].baseRank) {
+        return "if stack_b[0] < stack_b[1]:";
+      }
+      if (op === "ra" && lenA >= 2) {
+        const maxRankA = Math.max(...prevA.map((node) => node.baseRank));
+        if (prevA[0].baseRank === maxRankA) {
+          return "if stack_a[0] == max(stack_a):";
+        }
+        if (prevA[0].baseRank > prevA[lenA - 1].baseRank) {
+          return "if stack_a[0] > last(stack_a):";
+        }
+      }
+      if (op === "rra" && lenA >= 2) {
+        const minRankA = Math.min(...prevA.map((node) => node.baseRank));
+        if (prevA[lenA - 1].baseRank === minRankA) {
+          return "if last(stack_a) == min(stack_a):";
+        }
+        if (prevA[lenA - 1].baseRank < prevA[0].baseRank) {
+          return "if last(stack_a) < stack_a[0]:";
+        }
+      }
+      if (op === "pb" && lenA >= 1) {
+        const minRankA = Math.min(...prevA.map((node) => node.baseRank));
+        if (prevA[0].baseRank === minRankA) {
+          return "if stack_a[0] == min(stack_a):";
+        }
+      }
+      if (op === "pa" && lenB >= 1) {
+        const maxRankB = Math.max(...prevB.map((node) => node.baseRank));
+        if (prevB[0].baseRank === maxRankB) {
+          return "if stack_b[0] == max(stack_b):";
+        }
+      }
+      return null;
+    }
+
+    // Fold consecutive identical operations into repeat loops
+    const blocks = [];
+    let idx = 0;
+    while (idx < effectiveSteps.length) {
+      const currentOp = effectiveSteps[idx].op;
+      let count = 1;
+      while (idx + count < effectiveSteps.length && effectiveSteps[idx + count].op === currentOp) {
+        count++;
+      }
+      blocks.push({
+        op: currentOp,
+        count,
+        guard: count === 1 ? inferGuard(effectiveSteps[idx]) : null
+      });
+      idx += count;
+    }
+
+    // Group blocks into macro phases (pushing to B vs sorting A vs merging back)
+    const phases = [];
+    let currentPhase = null;
+    blocks.forEach((blk) => {
+      let phaseType = "Stack A Reordering";
+      if (blk.op === "pb") {
+        phaseType = "Partition / Push to Stack B";
+      } else if (blk.op === "pa") {
+        phaseType = "Merge / Push Back to Stack A";
+      } else if (currentPhase && currentPhase.title === "Partition / Push to Stack B" && (blk.op === "rb" || blk.op === "rrb" || blk.op === "sb")) {
+        phaseType = "Partition / Push to Stack B";
+      } else if (currentPhase && currentPhase.title === "Merge / Push Back to Stack A" && (blk.op === "rb" || blk.op === "rrb" || blk.op === "ra" || blk.op === "rra")) {
+        phaseType = "Merge / Push Back to Stack A";
+      }
+
+      if (!currentPhase || currentPhase.title !== phaseType) {
+        currentPhase = { title: phaseType, blocks: [] };
+        phases.push(currentPhase);
+      }
+      currentPhase.blocks.push(blk);
+    });
+
+    const lines = [
+      ...disclaimerLines,
+      `ALGORITHM user_push_swap(stack_a, stack_b):`,
+      `    // Hardcoded trace reconstructed from ${effectiveSteps.length} effective steps (N = ${n})`,
+      `    if is_sorted(stack_a) and is_empty(stack_b):`,
+      `        return`,
+      ``
+    ];
+
+    phases.forEach((phase, pIdx) => {
+      lines.push(`    // Phase ${pIdx + 1}: ${phase.title}`);
+      phase.blocks.forEach((blk) => {
+        if (blk.count > 1) {
+          lines.push(`    repeat ${blk.count} times:`);
+          lines.push(`        ${blk.op}()`);
+        } else if (blk.guard) {
+          lines.push(`    ${blk.guard}`);
+          lines.push(`        ${blk.op}()`);
+        } else {
+          lines.push(`    ${blk.op}()`);
+        }
+      });
+      lines.push(``);
+    });
+
+    lines.push(`    return stack_a`);
+    return lines.join("\n");
+  }
+
+  function createRenderer(dom) {
+    let renderedHistoryCount = 0;
+    let committedArrowHtml = "";
+    let arrowHoldTimer = null;
+    let arrowClearTimer = null;
+    let celebrationTimer = null;
+
+    function clearArrowTimers() {
+      if (arrowHoldTimer) {
+        clearTimeout(arrowHoldTimer);
+        arrowHoldTimer = null;
+      }
+      if (arrowClearTimer) {
+        clearTimeout(arrowClearTimer);
+        arrowClearTimer = null;
+      }
+    }
+
+    function clearMotionOverlay() {
+      clearArrowTimers();
+      committedArrowHtml = "";
+      if (dom.motionOverlay) {
+        dom.motionOverlay.classList.remove("fading");
+        dom.motionOverlay.innerHTML = "";
+      }
+    }
+
+    /**
+     * Triggers a peripheral viewport vignette flash ("bullet-hit" red on NO-OP,
+     * celebration green when Stack A reaches sorted order).
+     */
+    function triggerScreenFlash(type) {
+      const el = dom.screenFlashOverlay;
+      if (!el) return;
+      el.classList.remove("flash-noop", "flash-sorted");
+      void el.offsetWidth;
+      if (type === "noop") {
+        el.classList.add("flash-noop");
+      } else if (type === "sorted") {
+        el.classList.add("flash-sorted");
+      }
+    }
+
+    /**
+     * Triggers a mini celebratory particle burst and panel pop animation
+     * whenever the list reaches sorted order (including sorted initialization).
+     */
+    function triggerCelebration() {
+      triggerScreenFlash("sorted");
+
+      [dom.sortedBanner, dom.historyPanel].forEach((panel) => {
+        if (!panel) return;
+        panel.classList.remove("celebrate-pop");
+        void panel.offsetWidth;
+        panel.classList.add("celebrate-pop");
+      });
+
+      const layer = dom.celebrationLayer;
+      if (!layer) return;
+
+      if (celebrationTimer) {
+        clearTimeout(celebrationTimer);
+        celebrationTimer = null;
+      }
+      layer.innerHTML = "";
+
+      const palette = ["#15803d", "#22c55e", "#0891b2", "#2563eb", "#eab308", "#7c3aed"];
+      const particleCount = 28;
+      for (let i = 0; i < particleCount; i++) {
+        const piece = document.createElement("span");
+        piece.className = "confetti-piece";
+        const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.25;
+        const radius = 90 + Math.random() * 190;
+        const dx = Math.round(Math.cos(angle) * radius);
+        const dy = Math.round(Math.sin(angle) * radius * 0.75 + 95);
+        const rot = Math.round((Math.random() - 0.5) * 720);
+        const delay = (Math.random() * 0.14).toFixed(2);
+
+        piece.style.backgroundColor = palette[i % palette.length];
+        piece.style.setProperty("--dx", `${dx}px`);
+        piece.style.setProperty("--dy", `${dy}px`);
+        piece.style.setProperty("--rot", `${rot}deg`);
+        piece.style.setProperty("--delay", `${delay}s`);
+        layer.appendChild(piece);
+      }
+
+      celebrationTimer = setTimeout(() => {
+        layer.innerHTML = "";
+        celebrationTimer = null;
+      }, 1650);
+    }
+
+    /**
+     * Computes Kyle Loudon-style curved Bezier arrow descriptors showing
+     * where affected nodes move for a given push_swap operation.
+     */
+    function buildMotionArrows(state, op) {
+      if (!op || !dom.stacksContainer) return [];
+      const curr = state.history[state.currentIndex];
+      const containerRect = dom.stacksContainer.getBoundingClientRect();
+
+      function getNodeBox(stackKey, index) {
+        const listEl = stackKey === "A" ? dom.stackAList : dom.stackBList;
+        const cards = listEl.querySelectorAll(".node-card");
+        if (cards[index]) {
+          const r = cards[index].getBoundingClientRect();
+          return {
+            left: r.left - containerRect.left,
+            right: r.right - containerRect.left,
+            top: r.top - containerRect.top,
+            bottom: r.bottom - containerRect.top,
+            midY: (r.top + r.bottom) / 2 - containerRect.top
+          };
+        }
+        const lr = listEl.getBoundingClientRect();
+        return {
+          left: lr.left - containerRect.left + 14,
+          right: lr.right - containerRect.left - 14,
+          top: lr.top - containerRect.top + 14,
+          bottom: lr.top - containerRect.top + 48,
+          midY: lr.top - containerRect.top + 30
+        };
+      }
+
+      const arrows = [];
+
+      function addSwapArrows(stackKey, len) {
+        if (len < 2) return;
+        const c0 = getNodeBox(stackKey, 0);
+        const c1 = getNodeBox(stackKey, 1);
+        const edgeX = Math.max(c0.right, c1.right);
+
+        arrows.push({
+          d: `M ${edgeX - 8} ${c0.midY + 3} C ${edgeX + 24} ${c0.midY + 6}, ${edgeX + 24} ${c1.midY - 6}, ${edgeX - 8} ${c1.midY - 3}`,
+          color: "#2563eb",
+          dashed: false
+        });
+        arrows.push({
+          d: `M ${edgeX - 24} ${c1.midY - 3} C ${edgeX - 48} ${c1.midY - 6}, ${edgeX - 48} ${c0.midY + 6}, ${edgeX - 24} ${c0.midY + 3}`,
+          color: "#7c3aed",
+          dashed: false
+        });
+      }
+
+      function addRotateArrows(stackKey, len) {
+        if (len < 2) return;
+        const c0 = getNodeBox(stackKey, 0);
+        const c1 = getNodeBox(stackKey, 1);
+        const cLast = getNodeBox(stackKey, len - 1);
+        const edgeX = Math.max(c0.right, cLast.right);
+
+        arrows.push({
+          d: `M ${edgeX - 8} ${c0.midY} C ${edgeX + 30} ${c0.midY + 14}, ${edgeX + 30} ${cLast.midY - 14}, ${edgeX - 8} ${cLast.midY}`,
+          color: "#2563eb",
+          dashed: false
+        });
+        arrows.push({
+          d: `M ${edgeX - 24} ${c1.midY - 3} C ${edgeX - 44} ${c1.midY - 5}, ${edgeX - 44} ${c0.midY + 5}, ${edgeX - 24} ${c0.midY + 3}`,
+          color: "#0891b2",
+          dashed: true
+        });
+      }
+
+      function addReverseRotateArrows(stackKey, len) {
+        if (len < 2) return;
+        const c0 = getNodeBox(stackKey, 0);
+        const c1 = getNodeBox(stackKey, 1);
+        const cLast = getNodeBox(stackKey, len - 1);
+        const edgeX = Math.max(c0.right, cLast.right);
+
+        arrows.push({
+          d: `M ${edgeX - 8} ${cLast.midY} C ${edgeX + 30} ${cLast.midY - 14}, ${edgeX + 30} ${c0.midY + 14}, ${edgeX - 8} ${c0.midY}`,
+          color: "#7c3aed",
+          dashed: false
+        });
+        arrows.push({
+          d: `M ${edgeX - 24} ${c0.midY + 3} C ${edgeX - 44} ${c0.midY + 5}, ${edgeX - 44} ${c1.midY - 5}, ${edgeX - 24} ${c1.midY - 3}`,
+          color: "#0891b2",
+          dashed: true
+        });
+      }
+
+      if (op === "sa" || op === "ss") addSwapArrows("A", curr.stackA.length);
+      if (op === "sb" || op === "ss") addSwapArrows("B", curr.stackB.length);
+
+      if (op === "pb" && curr.stackA.length >= 1) {
+        const a0 = getNodeBox("A", 0);
+        const b0 = getNodeBox("B", 0);
+        const archY = Math.min(a0.midY, b0.midY) - 26;
+        arrows.push({
+          d: `M ${a0.right - 4} ${a0.midY} C ${a0.right + 28} ${archY}, ${b0.left - 28} ${archY}, ${b0.left + 4} ${b0.midY}`,
+          color: "#b45309",
+          dashed: false
+        });
+      }
+
+      if (op === "pa" && curr.stackB.length >= 1) {
+        const b0 = getNodeBox("B", 0);
+        const a0 = getNodeBox("A", 0);
+        const archY = Math.min(a0.midY, b0.midY) - 26;
+        arrows.push({
+          d: `M ${b0.left + 4} ${b0.midY} C ${b0.left - 28} ${archY}, ${a0.right + 28} ${archY}, ${a0.right - 4} ${a0.midY}`,
+          color: "#0891b2",
+          dashed: false
+        });
+      }
+
+      if (op === "ra" || op === "rr") addRotateArrows("A", curr.stackA.length);
+      if (op === "rb" || op === "rr") addRotateArrows("B", curr.stackB.length);
+      if (op === "rra" || op === "rrr") addReverseRotateArrows("A", curr.stackA.length);
+      if (op === "rrb" || op === "rrr") addReverseRotateArrows("B", curr.stackB.length);
+
+      return arrows;
+    }
+
+    function renderArrowsToOverlay(arrows) {
+      const svg = dom.motionOverlay;
+      if (!svg) return;
+      svg.classList.remove("fading");
+      svg.innerHTML = "";
+
+      if (arrows.length === 0) return;
+
+      const defs = document.createElementNS(SVG_NS, "defs");
+      const colors = ["#2563eb", "#7c3aed", "#0891b2", "#b45309"];
+      colors.forEach((hex) => {
+        const marker = document.createElementNS(SVG_NS, "marker");
+        marker.setAttribute("id", `arrow-${hex.slice(1)}`);
+        marker.setAttribute("viewBox", "0 0 10 10");
+        marker.setAttribute("refX", "8");
+        marker.setAttribute("refY", "5");
+        marker.setAttribute("markerWidth", "6.5");
+        marker.setAttribute("markerHeight", "6.5");
+        marker.setAttribute("orient", "auto-start-reverse");
+
+        // Open V-shaped line arrowhead (not a filled triangle)
+        const chevron = document.createElementNS(SVG_NS, "path");
+        chevron.setAttribute("d", "M 1.5 1.5 L 8.5 5 L 1.5 8.5");
+        chevron.setAttribute("fill", "none");
+        chevron.setAttribute("stroke", hex);
+        chevron.setAttribute("stroke-width", "1.85");
+        chevron.setAttribute("stroke-linecap", "round");
+        chevron.setAttribute("stroke-linejoin", "round");
+        marker.appendChild(chevron);
+        defs.appendChild(marker);
+      });
+      svg.appendChild(defs);
+
+      arrows.forEach((arrow) => {
+        const halo = document.createElementNS(SVG_NS, "path");
+        halo.setAttribute("d", arrow.d);
+        halo.setAttribute("fill", "none");
+        halo.setAttribute("stroke", "rgba(255, 255, 255, 0.85)");
+        halo.setAttribute("stroke-width", "4.5");
+        halo.setAttribute("stroke-linecap", "round");
+        svg.appendChild(halo);
+
+        const path = document.createElementNS(SVG_NS, "path");
+        path.setAttribute("d", arrow.d);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", arrow.color);
+        path.setAttribute("stroke-width", "2.25");
+        path.setAttribute("stroke-linecap", "round");
+        if (arrow.dashed) {
+          path.setAttribute("stroke-dasharray", "4 3");
+        }
+        path.setAttribute("marker-end", `url(#arrow-${arrow.color.slice(1)})`);
+        svg.appendChild(path);
+      });
+    }
+
+    function capturePendingArrows(state, op) {
+      const arrows = buildMotionArrows(state, op);
+      renderArrowsToOverlay(arrows);
+      committedArrowHtml = dom.motionOverlay ? dom.motionOverlay.innerHTML : "";
+    }
+
+    function commitPendingArrows() {
+      const svg = dom.motionOverlay;
+      if (!svg || !committedArrowHtml) return;
+      clearArrowTimers();
+      svg.classList.remove("fading");
+      svg.innerHTML = committedArrowHtml;
+
+      arrowHoldTimer = setTimeout(() => {
+        svg.classList.add("fading");
+        arrowClearTimer = setTimeout(() => {
+          clearMotionOverlay();
+        }, 850);
+      }, 1700);
+    }
+
+    function renderPointerBoxes(adapter, stack, stackKey, container, showMemory) {
+      container.innerHTML = "";
+      if (!showMemory) {
+        container.classList.add("hidden");
+        return;
+      }
+      container.classList.remove("hidden");
+
+      const boxes = adapter.getPointerBoxes(stack, stackKey);
+      boxes.forEach((box) => {
+        const row = document.createElement("div");
+        row.className = "ptr-row";
+        row.dataset.ptrKey = box.ptrKey;
+        row.title = box.tooltip;
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "ptr-name";
+        nameSpan.textContent = box.name;
+
+        const valSpan = document.createElement("span");
+        valSpan.className = "ptr-val" + (box.isNull ? " null" : "");
+        valSpan.textContent = box.value;
+
+        row.appendChild(nameSpan);
+        row.appendChild(valSpan);
+        container.appendChild(row);
+      });
+    }
+
+    function renderStackNodes(adapter, stack, stackKey, container, state, movedSet) {
+      container.innerHTML = "";
+      if (stack.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-stack";
+        empty.textContent = adapter.isArray ? "[ Empty Array: size = 0 ]" : "[ Empty List: head = NULL ]";
+        container.appendChild(empty);
+        return;
+      }
+
+      stack.forEach((node, index) => {
+        const info = adapter.getNodeDisplay(stack, index, stackKey);
+        const card = document.createElement("div");
+        card.className = "node-card";
+        card.dataset.nodeId = node.id;
+
+        if (info.isHead) card.classList.add("is-head");
+        if (info.isTail) card.classList.add("is-tail");
+        if (movedSet.has(node.id)) card.classList.add("just-moved");
+
+        const topDiv = document.createElement("div");
+        topDiv.className = "node-top";
+
+        const mainDiv = document.createElement("div");
+        mainDiv.className = "node-main";
+
+        const idxSpan = document.createElement("span");
+        idxSpan.className = "node-idx";
+        idxSpan.textContent = `[${index}]`;
+
+        const valSpan = document.createElement("span");
+        valSpan.className = "node-value";
+        valSpan.textContent = String(node.value);
+        valSpan.title = state.showRanks
+          ? `Raw value: ${node.value} | Formula (${state.rankFormula}): ${node.customRank} | Sorted index: ${node.baseRank}`
+          : `Raw integer value: ${node.value}`;
+
+        mainDiv.appendChild(idxSpan);
+        mainDiv.appendChild(valSpan);
+
+        const badgesDiv = document.createElement("div");
+        badgesDiv.className = "node-badges";
+
+        if (info.isHead) {
+          const b = document.createElement("span");
+          b.className = "badge badge-head";
+          b.textContent = "HEAD";
+          badgesDiv.appendChild(b);
+        }
+        if (info.isTail) {
+          const b = document.createElement("span");
+          b.className = "badge badge-tail";
+          b.textContent = "TAIL";
+          badgesDiv.appendChild(b);
+        }
+        if (state.showMemory) {
+          const b = document.createElement("span");
+          b.className = "badge badge-addr";
+          b.textContent = info.addrBadge;
+          badgesDiv.appendChild(b);
+        }
+
+        topDiv.appendChild(mainDiv);
+        topDiv.appendChild(badgesDiv);
+        card.appendChild(topDiv);
+
+        // Render second struct field row when rank display or pointer fields are active
+        const hasPointerFields = state.showMemory && info.fields.length > 0;
+        if (state.showRanks || hasPointerFields) {
+          const ptrsDiv = document.createElement("div");
+          ptrsDiv.className = "node-ptrs";
+
+          if (state.showRanks) {
+            const rankFieldDiv = document.createElement("div");
+            rankFieldDiv.className = "ptr-field rank-field";
+            rankFieldDiv.title = `Formula (${state.rankFormula}) = ${node.customRank} | Sorted index (0..N-1): ${node.baseRank}`;
+            rankFieldDiv.textContent = "rank: ";
+
+            const rankSpanVal = document.createElement("span");
+            rankSpanVal.textContent = String(node.customRank);
+            rankFieldDiv.appendChild(rankSpanVal);
+            ptrsDiv.appendChild(rankFieldDiv);
+          }
+
+          if (hasPointerFields) {
+            info.fields.forEach((f) => {
+              const fieldDiv = document.createElement("div");
+              fieldDiv.className = "ptr-field" + (f.isLoop ? " loop-link" : "");
+              fieldDiv.dataset.nodeId = node.id;
+              fieldDiv.dataset.field = f.name;
+              fieldDiv.textContent = `${f.name}: `;
+
+              const spanVal = document.createElement("span");
+              spanVal.textContent = f.value;
+              fieldDiv.appendChild(spanVal);
+              ptrsDiv.appendChild(fieldDiv);
+            });
+          }
+
+          card.appendChild(ptrsDiv);
+        }
+
+        container.appendChild(card);
+      });
+    }
+
+    function syncHistory(state, onSelectHistoryIndex) {
+      const total = state.history.length;
+      if (renderedHistoryCount > total) {
+        dom.historyList.innerHTML = "";
+        renderedHistoryCount = 0;
+      }
+
+      for (let i = renderedHistoryCount; i < total; i++) {
+        const entry = state.history[i];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "hist-item";
+        btn.dataset.index = String(i);
+        if (entry.isNoOp) btn.classList.add("noop");
+
+        const label = document.createElement("span");
+        label.textContent = i === 0 ? "0. INIT" : `${i}. ${entry.op}`;
+        btn.appendChild(label);
+
+        if (entry.isNoOp) {
+          const tag = document.createElement("span");
+          tag.className = "noop-tag";
+          tag.textContent = "NO-OP";
+          btn.appendChild(tag);
+        }
+
+        btn.addEventListener("click", () => onSelectHistoryIndex(i));
+        dom.historyList.appendChild(btn);
+      }
+      renderedHistoryCount = total;
+
+      const items = dom.historyList.children;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        item.classList.toggle("active", i === state.currentIndex);
+        item.classList.toggle("future", i > state.currentIndex);
+      }
+
+      dom.historyCursorLabel.textContent = `${state.currentIndex} / ${total - 1}`;
+      dom.undoBtn.disabled = state.currentIndex <= 0;
+      dom.redoBtn.disabled = state.currentIndex >= total - 1;
+
+      const activeEl = items[state.currentIndex];
+      if (activeEl) {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+    }
+
+    function applyHoverPreview(state, hoveredOp) {
+      const adapter = MODE_ADAPTERS[state.mode];
+      const curr = state.history[state.currentIndex];
+
+      document.querySelectorAll(".will-change").forEach((el) => {
+        el.classList.remove("will-change");
+      });
+
+      dom.previewModeBadge.textContent = adapter.id;
+      dom.previewWrites.innerHTML = "";
+      dom.previewOpCode.classList.toggle("hidden", !state.showCSnippet);
+
+      if (!hoveredOp) {
+        dom.previewOpTitle.textContent = "Hover or focus an operation";
+        dom.previewOpDesc.textContent =
+          "Hover or focus an operation button to highlight modified pointers and inspect exact address writes.";
+        dom.previewOpCode.textContent = "// Waiting for operation focus...";
+        if (!arrowHoldTimer) {
+          clearMotionOverlay();
+        }
+        return;
+      }
+
+      clearArrowTimers();
+      renderArrowsToOverlay(buildMotionArrows(state, hoveredOp));
+
+      const nextStacks = applyOp({ stackA: curr.stackA, stackB: curr.stackB }, hoveredOp);
+      const plan = adapter.planOperation(
+        { stackA: curr.stackA, stackB: curr.stackB },
+        nextStacks,
+        hoveredOp
+      );
+
+      dom.previewOpTitle.textContent = `Instruction: ${hoveredOp}`;
+      dom.previewOpDesc.textContent = OP_DESCRIPTIONS[hoveredOp] || "";
+      dom.previewOpCode.textContent = plan.snippet;
+
+      if (plan.writes.length === 0) {
+        const noWrite = document.createElement("div");
+        noWrite.textContent = "No pointer writes (NO-OP on current stack size).";
+        dom.previewWrites.appendChild(noWrite);
+        return;
+      }
+
+      plan.writes.forEach((w) => {
+        const line = document.createElement("div");
+        line.textContent = `${w.label}: ${w.oldValue} -> ${w.newValue}`;
+        dom.previewWrites.appendChild(line);
+
+        if (w.target === "ptr") {
+          const ptrEl = document.querySelector(`.ptr-row[data-ptr-key="${w.stackKey}:${w.ptrName}"]`);
+          if (ptrEl) ptrEl.classList.add("will-change");
+        } else if (w.target === "node") {
+          const cardEl = document.querySelector(`.node-card[data-node-id="${w.nodeId}"]`);
+          if (cardEl) cardEl.classList.add("will-change");
+          const fieldEl = document.querySelector(
+            `.ptr-field[data-node-id="${w.nodeId}"][data-field="${w.field}"]`
+          );
+          if (fieldEl) fieldEl.classList.add("will-change");
+        }
+      });
+    }
+
+    function renderAll(state, onSelectHistoryIndex) {
+      const adapter = MODE_ADAPTERS[state.mode];
+      const curr = state.history[state.currentIndex];
+      const unit = adapter.isArray ? "items" : "nodes";
+
+      dom.canvasModeLabel.textContent = `Mode: ${adapter.label}`;
+      dom.stackACount.textContent = `${curr.stackA.length} ${unit}`;
+      dom.stackBCount.textContent = `${curr.stackB.length} ${unit}`;
+
+      const movedSet = new Set(curr.movedIds || []);
+      renderPointerBoxes(adapter, curr.stackA, "A", dom.stackAPtrs, state.showMemory);
+      renderPointerBoxes(adapter, curr.stackB, "B", dom.stackBPtrs, state.showMemory);
+      renderStackNodes(adapter, curr.stackA, "A", dom.stackAList, state, movedSet);
+      renderStackNodes(adapter, curr.stackB, "B", dom.stackBList, state, movedSet);
+
+      syncHistory(state, onSelectHistoryIndex);
+      applyHoverPreview(state, state.hoveredOp);
+
+      const activeOps = state.history.slice(1, state.currentIndex + 1);
+      const totalOps = activeOps.length;
+      const noOps = activeOps.filter((h) => h.isNoOp).length;
+      const disorder = computeDisorder(curr.stackA, curr.stackB);
+      const sorted = isStackSorted(curr.stackA, curr.stackB, state.allowDuplicates);
+
+      dom.metricOps.textContent = String(totalOps);
+      dom.metricNoOps.textContent = String(noOps);
+      dom.metricDisorder.textContent = `${disorder.toFixed(1)}% (init: ${state.initialDisorder.toFixed(1)}%)`;
+      dom.metricDisorder.className = "metric-val " + (disorder === 0 ? "good" : "warn");
+
+      dom.metricStatus.textContent = sorted
+        ? "SORTED"
+        : curr.stackB.length > 0
+          ? `Unsorted (${curr.stackB.length} in B)`
+          : "Unsorted";
+      dom.metricStatus.className = "metric-val " + (sorted ? "good" : "warn");
+
+      // Strong sorted signals apply both when sorted via operations AND when initialized already sorted
+      const isSortedState = sorted && curr.stackA.length > 0;
+      if (dom.historyPanel) {
+        dom.historyPanel.classList.toggle("is-sorted", isSortedState);
+      }
+      if (dom.historySortedNote) {
+        dom.historySortedNote.classList.toggle("hidden", !isSortedState);
+        if (isSortedState && dom.historySortedText) {
+          dom.historySortedText.textContent =
+            totalOps === 0 ? "List is already sorted!" : `List is sorted (${totalOps} ops)!`;
+        }
+      }
+
+      const benchmarkText = getBenchmarkText(state.initialNodes.length, totalOps);
+      if (benchmarkText === null) {
+        dom.benchmarkMetric.classList.add("hidden");
+      } else {
+        dom.benchmarkMetric.classList.remove("hidden");
+        dom.metricBenchmark.textContent = benchmarkText;
+      }
+
+      if (isSortedState && !state.bannerDismissed) {
+        dom.sortedSummaryText.textContent =
+          totalOps === 0
+            ? "Initialized already sorted (0 operations)."
+            : `Completed in ${totalOps} operations (initial disorder: ${state.initialDisorder.toFixed(1)}%).`;
+        dom.sortedBanner.classList.add("visible");
+      } else {
+        dom.sortedBanner.classList.remove("visible");
+      }
+    }
+
+    function resetHistoryCache() {
+      dom.historyList.innerHTML = "";
+      renderedHistoryCount = 0;
+    }
+
+    return {
+      renderAll,
+      applyHoverPreview,
+      resetHistoryCache,
+      triggerScreenFlash,
+      triggerCelebration,
+      capturePendingArrows,
+      commitPendingArrows,
+      clearMotionOverlay
+    };
+  }
+
+  const exported = { createRenderer, reconstructPseudoCode };
+  Object.assign(PSV, exported);
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exported;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+/* ===== js/main.js ===== */
+(function (root) {
+  "use strict";
+
+  const PSV = root.PSV || (root.PSV = {});
+  const Constants = typeof require === "function" ? require("./constants.js") : PSV;
+  const Validator = typeof require === "function" ? require("./validator.js") : PSV;
+  const Engine = typeof require === "function" ? require("./engine.js") : PSV;
+  const Renderer = typeof require === "function" ? require("./renderer.js") : PSV;
+
+  const { DEFAULT_CONFIG } = Constants;
+  const {
+    parseAndValidateNumbers,
+    parseAndValidateSequence,
+    generateRandomValues
+  } = Validator;
+  const {
+    createNodes,
+    applyOp,
+    applyRankFormula,
+    computeDisorder,
+    isStackSorted
+  } = Engine;
+  const { createRenderer, reconstructPseudoCode } = Renderer;
+
+  function bootApp() {
+    const dom = {
+      screenFlashOverlay: document.getElementById("screenFlashOverlay"),
+      celebrationLayer: document.getElementById("celebrationLayer"),
+      toggleMemory: document.getElementById("toggleMemory"),
+      toggleRanks: document.getElementById("toggleRanks"),
+      toggleCSnippet: document.getElementById("toggleCSnippet"),
+      modeSelect: document.getElementById("modeSelect"),
+      toggleSetupBtn: document.getElementById("toggleSetupBtn"),
+      setupDrawer: document.getElementById("setupDrawer"),
+      numbersInput: document.getElementById("numbersInput"),
+      allowDuplicates: document.getElementById("allowDuplicates"),
+      inputError: document.getElementById("inputError"),
+      initBtn: document.getElementById("initBtn"),
+      cancelSetupBtn: document.getElementById("cancelSetupBtn"),
+      sortedBanner: document.getElementById("sortedBanner"),
+      sortedSummaryText: document.getElementById("sortedSummaryText"),
+      showPseudoCodeBtn: document.getElementById("showPseudoCodeBtn"),
+      bannerResetSameBtn: document.getElementById("bannerResetSameBtn"),
+      bannerNewValuesBtn: document.getElementById("bannerNewValuesBtn"),
+      bannerDismissBtn: document.getElementById("bannerDismissBtn"),
+      pseudoCodeDrawer: document.getElementById("pseudoCodeDrawer"),
+      pseudoCodeOutput: document.getElementById("pseudoCodeOutput"),
+      copyPseudoCodeBtn: document.getElementById("copyPseudoCodeBtn"),
+      closePseudoCodeBtn: document.getElementById("closePseudoCodeBtn"),
+      metricOps: document.getElementById("metricOps"),
+      metricNoOps: document.getElementById("metricNoOps"),
+      metricDisorder: document.getElementById("metricDisorder"),
+      metricStatus: document.getElementById("metricStatus"),
+      benchmarkMetric: document.getElementById("benchmarkMetric"),
+      metricBenchmark: document.getElementById("metricBenchmark"),
+      rankFormulaBar: document.getElementById("rankFormulaBar"),
+      rankFormulaInput: document.getElementById("rankFormulaInput"),
+      applyFormulaBtn: document.getElementById("applyFormulaBtn"),
+      formulaError: document.getElementById("formulaError"),
+      tabManual: document.getElementById("tabManual"),
+      tabSequence: document.getElementById("tabSequence"),
+      previewOpTitle: document.getElementById("previewOpTitle"),
+      previewModeBadge: document.getElementById("previewModeBadge"),
+      previewOpDesc: document.getElementById("previewOpDesc"),
+      previewWrites: document.getElementById("previewWrites"),
+      previewOpCode: document.getElementById("previewOpCode"),
+      pasteSeqInput: document.getElementById("pasteSeqInput"),
+      seqError: document.getElementById("seqError"),
+      loadSeqBtn: document.getElementById("loadSeqBtn"),
+      seqPrevBtn: document.getElementById("seqPrevBtn"),
+      seqPlayBtn: document.getElementById("seqPlayBtn"),
+      seqNextBtn: document.getElementById("seqNextBtn"),
+      seqRunAllBtn: document.getElementById("seqRunAllBtn"),
+      seqStatus: document.getElementById("seqStatus"),
+      canvasModeLabel: document.getElementById("canvasModeLabel"),
+      stacksContainer: document.getElementById("stacksContainer"),
+      motionOverlay: document.getElementById("motionOverlay"),
+      stackACount: document.getElementById("stackACount"),
+      stackBCount: document.getElementById("stackBCount"),
+      stackAPtrs: document.getElementById("stackAPtrs"),
+      stackBPtrs: document.getElementById("stackBPtrs"),
+      stackAList: document.getElementById("stackAList"),
+      stackBList: document.getElementById("stackBList"),
+      historyPanel: document.getElementById("historyPanel"),
+      historyCursorLabel: document.getElementById("historyCursorLabel"),
+      undoBtn: document.getElementById("undoBtn"),
+      redoBtn: document.getElementById("redoBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      historyList: document.getElementById("historyList"),
+      historySortedNote: document.getElementById("historySortedNote"),
+      historySortedText: document.getElementById("historySortedText"),
+      historyPseudoCodeBtn: document.getElementById("historyPseudoCodeBtn")
+    };
+
+    const state = {
+      mode: DEFAULT_CONFIG.mode,
+      showMemory: DEFAULT_CONFIG.showMemory,
+      showRanks: DEFAULT_CONFIG.showRanks,
+      rankFormula: DEFAULT_CONFIG.defaultFormula,
+      showCSnippet: DEFAULT_CONFIG.showCSnippet,
+      allowDuplicates: false,
+      initialNodes: [],
+      initialDisorder: 0,
+      minVal: 0,
+      maxVal: 1,
+      minCustomRank: 0,
+      maxCustomRank: 1,
+      history: [],
+      currentIndex: 0,
+      hoveredOp: null,
+      bannerDismissed: false,
+      sequence: [],
+      seqCursor: 0,
+      playTimer: null
+    };
+
+    dom.modeSelect.value = state.mode;
+    dom.toggleMemory.checked = state.showMemory;
+    dom.toggleRanks.checked = state.showRanks;
+    dom.rankFormulaInput.value = state.rankFormula;
+    dom.rankFormulaBar.classList.toggle("hidden", !state.showRanks);
+    dom.toggleCSnippet.checked = state.showCSnippet;
+
+    const renderer = createRenderer(dom);
+
+    function hidePseudoCodeDrawer() {
+      if (dom.pseudoCodeDrawer) {
+        dom.pseudoCodeDrawer.classList.add("hidden");
+      }
+    }
+
+    function openPseudoCodeDrawer() {
+      if (!dom.pseudoCodeDrawer || !dom.pseudoCodeOutput) return;
+      const activeSlice = state.history.slice(0, state.currentIndex + 1);
+      dom.pseudoCodeOutput.textContent = reconstructPseudoCode(activeSlice);
+      dom.pseudoCodeDrawer.classList.remove("hidden");
+    }
+
+    function stopAutoPlay() {
+      if (state.playTimer) {
+        clearInterval(state.playTimer);
+        state.playTimer = null;
+        dom.seqPlayBtn.textContent = "Play";
+      }
+    }
+
+    function switchLeftTab(tabName) {
+      const isManual = tabName === "manual";
+      dom.tabManual.classList.toggle("hidden", !isManual);
+      dom.tabSequence.classList.toggle("hidden", isManual);
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+    }
+
+    function syncSequenceUi() {
+      const currEntry = state.history[state.currentIndex];
+      if (state.sequence.length === 0) {
+        state.seqCursor = 0;
+        dom.seqPrevBtn.disabled = true;
+        dom.seqNextBtn.disabled = true;
+        dom.seqPlayBtn.disabled = true;
+        dom.seqRunAllBtn.disabled = true;
+        dom.seqStatus.textContent = "No sequence loaded.";
+        return;
+      }
+
+      state.seqCursor = typeof currEntry.seqStep === "number" ? currEntry.seqStep : 0;
+      dom.seqPrevBtn.disabled = state.seqCursor <= 0 || state.currentIndex <= 0;
+      dom.seqNextBtn.disabled = state.seqCursor >= state.sequence.length;
+      dom.seqPlayBtn.disabled = state.seqCursor >= state.sequence.length;
+      dom.seqRunAllBtn.disabled = state.seqCursor >= state.sequence.length;
+
+      const lastOp = state.seqCursor > 0 ? ` (last: ${state.sequence[state.seqCursor - 1]})` : "";
+      dom.seqStatus.textContent = `Sequence Step ${state.seqCursor} / ${state.sequence.length}${lastOp}`;
+    }
+
+    function setHistoryIndex(index) {
+      stopAutoPlay();
+      renderer.clearMotionOverlay();
+      hidePseudoCodeDrawer();
+      state.currentIndex = Math.max(0, Math.min(index, state.history.length - 1));
+      syncSequenceUi();
+      renderer.renderAll(state, setHistoryIndex);
+    }
+
+    function resetToInit() {
+      stopAutoPlay();
+      renderer.clearMotionOverlay();
+      renderer.resetHistoryCache();
+      hidePseudoCodeDrawer();
+      state.history = [state.history[0]];
+      state.currentIndex = 0;
+      state.seqCursor = 0;
+      state.bannerDismissed = false;
+      syncSequenceUi();
+      renderer.renderAll(state, setHistoryIndex);
+
+      if (isStackSorted(state.history[0].stackA, [], state.allowDuplicates) && state.history[0].stackA.length > 0) {
+        renderer.triggerCelebration();
+      }
+    }
+
+    function initializeSimulation(values) {
+      stopAutoPlay();
+      renderer.clearMotionOverlay();
+      renderer.resetHistoryCache();
+      hidePseudoCodeDrawer();
+
+      const nodes = createNodes(values, state.rankFormula);
+      const bounds = applyRankFormula(nodes, state.rankFormula);
+
+      state.initialNodes = nodes;
+      state.initialDisorder = computeDisorder(nodes, []);
+      state.minVal = Math.min(...values);
+      state.maxVal = Math.max(...values);
+      state.minCustomRank = bounds.error ? 0 : bounds.minRank;
+      state.maxCustomRank = bounds.error ? 1 : bounds.maxRank;
+      state.history = [
+        {
+          op: "INIT",
+          stackA: [...nodes],
+          stackB: [],
+          isNoOp: false,
+          movedIds: [],
+          seqStep: 0
+        }
+      ];
+      state.currentIndex = 0;
+      state.bannerDismissed = false;
+      state.sequence = [];
+      state.seqCursor = 0;
+
+      syncSequenceUi();
+      renderer.renderAll(state, setHistoryIndex);
+
+      if (isStackSorted(nodes, [], state.allowDuplicates) && nodes.length > 0) {
+        renderer.triggerCelebration();
+      }
+    }
+
+    function handleApplyRankFormula() {
+      const raw = dom.rankFormulaInput.value;
+      const res = applyRankFormula(state.initialNodes, raw);
+      if (res.error) {
+        dom.formulaError.textContent = res.error;
+        dom.formulaError.classList.add("visible");
+        return;
+      }
+      dom.formulaError.classList.remove("visible");
+      state.rankFormula = raw.trim();
+      state.minCustomRank = res.minRank;
+      state.maxCustomRank = res.maxRank;
+      renderer.renderAll(state, setHistoryIndex);
+    }
+
+    function recordOperation(op, seqStep) {
+      const curr = state.history[state.currentIndex];
+      const wasSorted = isStackSorted(curr.stackA, curr.stackB, state.allowDuplicates);
+      const result = applyOp({ stackA: curr.stackA, stackB: curr.stackB }, op);
+
+      if (state.currentIndex < state.history.length - 1) {
+        renderer.resetHistoryCache();
+        state.history = state.history.slice(0, state.currentIndex + 1);
+      }
+
+      const entry = {
+        op,
+        stackA: result.stackA,
+        stackB: result.stackB,
+        isNoOp: !result.changed,
+        movedIds: result.moved,
+        seqStep
+      };
+      state.history.push(entry);
+      state.currentIndex++;
+      state.bannerDismissed = false;
+      hidePseudoCodeDrawer();
+
+      if (entry.isNoOp) {
+        renderer.triggerScreenFlash("noop");
+      } else {
+        const nowSorted = isStackSorted(entry.stackA, entry.stackB, state.allowDuplicates);
+        if (nowSorted && !wasSorted && entry.stackA.length > 0) {
+          renderer.triggerCelebration();
+        }
+      }
+
+      return entry;
+    }
+
+    function handleManualOperation(op) {
+      stopAutoPlay();
+      if (state.sequence.length > 0) {
+        state.sequence = [];
+      }
+      renderer.capturePendingArrows(state, op);
+      const entry = recordOperation(op, null);
+      syncSequenceUi();
+      renderer.renderAll(state, setHistoryIndex);
+      if (!entry.isNoOp) {
+        renderer.commitPendingArrows();
+      } else {
+        renderer.clearMotionOverlay();
+      }
+    }
+
+    function stepSequenceForward() {
+      if (state.seqCursor >= state.sequence.length) {
+        stopAutoPlay();
+        return;
+      }
+      const op = state.sequence[state.seqCursor];
+      const nextStep = state.seqCursor + 1;
+      renderer.capturePendingArrows(state, op);
+
+      const nextEntry = state.history[state.currentIndex + 1];
+      let entry;
+      if (nextEntry && nextEntry.op === op && nextEntry.seqStep === nextStep) {
+        const wasSorted = isStackSorted(
+          state.history[state.currentIndex].stackA,
+          state.history[state.currentIndex].stackB,
+          state.allowDuplicates
+        );
+        state.currentIndex++;
+        entry = nextEntry;
+        if (entry.isNoOp) {
+          renderer.triggerScreenFlash("noop");
+        } else if (isStackSorted(entry.stackA, entry.stackB, state.allowDuplicates) && !wasSorted) {
+          renderer.triggerCelebration();
+        }
+      } else {
+        entry = recordOperation(op, nextStep);
+      }
+
+      syncSequenceUi();
+      renderer.renderAll(state, setHistoryIndex);
+      if (!entry.isNoOp) {
+        renderer.commitPendingArrows();
+      } else {
+        renderer.clearMotionOverlay();
+      }
+    }
+
+    function stepSequenceBackward() {
+      stopAutoPlay();
+      if (state.seqCursor <= 0 || state.currentIndex <= 0) return;
+      setHistoryIndex(state.currentIndex - 1);
+    }
+
+    function runAllSequence() {
+      stopAutoPlay();
+      renderer.clearMotionOverlay();
+      hidePseudoCodeDrawer();
+      if (state.seqCursor >= state.sequence.length) return;
+
+      const prevCurr = state.history[state.currentIndex];
+      const wasSorted = isStackSorted(prevCurr.stackA, prevCurr.stackB, state.allowDuplicates);
+
+      if (state.currentIndex < state.history.length - 1) {
+        renderer.resetHistoryCache();
+        state.history = state.history.slice(0, state.currentIndex + 1);
+      }
+
+      let curr = state.history[state.currentIndex];
+      for (let i = state.seqCursor; i < state.sequence.length; i++) {
+        const op = state.sequence[i];
+        const res = applyOp({ stackA: curr.stackA, stackB: curr.stackB }, op);
+        const entry = {
+          op,
+          stackA: res.stackA,
+          stackB: res.stackB,
+          isNoOp: !res.changed,
+          movedIds: i === state.sequence.length - 1 ? res.moved : [],
+          seqStep: i + 1
+        };
+        state.history.push(entry);
+        curr = entry;
+      }
+
+      state.currentIndex = state.history.length - 1;
+      state.bannerDismissed = false;
+
+      const nowSorted = isStackSorted(curr.stackA, curr.stackB, state.allowDuplicates);
+      if (nowSorted && !wasSorted && curr.stackA.length > 0) {
+        renderer.triggerCelebration();
+      }
+
+      syncSequenceUi();
+      renderer.renderAll(state, setHistoryIndex);
+    }
+
+    // Top Header Toggles & Mode Selector
+    dom.toggleMemory.addEventListener("change", (e) => {
+      state.showMemory = e.target.checked;
+      renderer.renderAll(state, setHistoryIndex);
+    });
+
+    dom.toggleRanks.addEventListener("change", (e) => {
+      state.showRanks = e.target.checked;
+      dom.rankFormulaBar.classList.toggle("hidden", !state.showRanks);
+      renderer.renderAll(state, setHistoryIndex);
+    });
+
+    dom.toggleCSnippet.addEventListener("change", (e) => {
+      state.showCSnippet = e.target.checked;
+      renderer.applyHoverPreview(state, state.hoveredOp);
+    });
+
+    dom.modeSelect.addEventListener("change", (e) => {
+      state.mode = e.target.value;
+      renderer.renderAll(state, setHistoryIndex);
+    });
+
+    // Custom Rank Formula Controls
+    dom.applyFormulaBtn.addEventListener("click", handleApplyRankFormula);
+    dom.rankFormulaInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleApplyRankFormula();
+      }
+    });
+
+    document.querySelectorAll(".formula-preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        dom.rankFormulaInput.value = btn.dataset.formula;
+        handleApplyRankFormula();
+      });
+    });
+
+    // Left-Panel Mode Tabs
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchLeftTab(btn.dataset.tab));
+    });
+
+    // Dataset Setup Drawer
+    dom.toggleSetupBtn.addEventListener("click", () => {
+      dom.setupDrawer.classList.toggle("collapsed");
+    });
+
+    dom.cancelSetupBtn.addEventListener("click", () => {
+      dom.setupDrawer.classList.add("collapsed");
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const count = Number(btn.dataset.count);
+        dom.numbersInput.value = generateRandomValues(count).join(" ");
+        dom.inputError.classList.remove("visible");
+      });
+    });
+
+    dom.initBtn.addEventListener("click", () => {
+      const allowDups = dom.allowDuplicates.checked;
+      const parsed = parseAndValidateNumbers(dom.numbersInput.value, allowDups);
+      if (parsed.error) {
+        dom.inputError.textContent = parsed.error;
+        dom.inputError.classList.add("visible");
+        return;
+      }
+      dom.inputError.classList.remove("visible");
+      state.allowDuplicates = allowDups;
+      initializeSimulation(parsed.values);
+      dom.setupDrawer.classList.add("collapsed");
+    });
+
+    // Operation Buttons + Curved Motion Arrow Hover/Focus Preview
+    document.querySelectorAll(".op-btn").forEach((btn) => {
+      const op = btn.dataset.op;
+      btn.addEventListener("click", () => handleManualOperation(op));
+
+      const showPreview = () => {
+        state.hoveredOp = op;
+        renderer.applyHoverPreview(state, op);
+      };
+      const hidePreview = () => {
+        if (state.hoveredOp === op) {
+          state.hoveredOp = null;
+          renderer.applyHoverPreview(state, null);
+        }
+      };
+
+      btn.addEventListener("mouseenter", showPreview);
+      btn.addEventListener("mouseleave", hidePreview);
+      btn.addEventListener("focus", showPreview);
+      btn.addEventListener("blur", hidePreview);
+    });
+
+    // History, Banner & On-Demand Pseudo-Code Controls
+    dom.undoBtn.addEventListener("click", () => {
+      if (state.currentIndex > 0) setHistoryIndex(state.currentIndex - 1);
+    });
+
+    dom.redoBtn.addEventListener("click", () => {
+      if (state.currentIndex < state.history.length - 1) setHistoryIndex(state.currentIndex + 1);
+    });
+
+    dom.resetBtn.addEventListener("click", resetToInit);
+    dom.bannerResetSameBtn.addEventListener("click", resetToInit);
+
+    dom.bannerNewValuesBtn.addEventListener("click", () => {
+      dom.setupDrawer.classList.remove("collapsed");
+      dom.numbersInput.focus();
+    });
+
+    dom.bannerDismissBtn.addEventListener("click", () => {
+      state.bannerDismissed = true;
+      renderer.renderAll(state, setHistoryIndex);
+    });
+
+    if (dom.showPseudoCodeBtn) {
+      dom.showPseudoCodeBtn.addEventListener("click", openPseudoCodeDrawer);
+    }
+    if (dom.historyPseudoCodeBtn) {
+      dom.historyPseudoCodeBtn.addEventListener("click", openPseudoCodeDrawer);
+    }
+    if (dom.closePseudoCodeBtn) {
+      dom.closePseudoCodeBtn.addEventListener("click", hidePseudoCodeDrawer);
+    }
+    if (dom.copyPseudoCodeBtn) {
+      dom.copyPseudoCodeBtn.addEventListener("click", () => {
+        const text = dom.pseudoCodeOutput ? dom.pseudoCodeOutput.textContent : "";
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            dom.copyPseudoCodeBtn.textContent = "Copied!";
+            setTimeout(() => {
+              dom.copyPseudoCodeBtn.textContent = "Copy Pseudo-Code";
+            }, 1400);
+          });
+        }
+      });
+    }
+
+    // Paste-Sequence Debugger Controls
+    dom.loadSeqBtn.addEventListener("click", () => {
+      stopAutoPlay();
+      dom.seqError.classList.remove("visible");
+      const parsed = parseAndValidateSequence(dom.pasteSeqInput.value);
+      if (parsed.error) {
+        dom.seqError.textContent = parsed.error;
+        dom.seqError.classList.add("visible");
+        return;
+      }
+      state.sequence = parsed.ops;
+      resetToInit();
+    });
+
+    dom.seqNextBtn.addEventListener("click", stepSequenceForward);
+    dom.seqPrevBtn.addEventListener("click", stepSequenceBackward);
+    dom.seqRunAllBtn.addEventListener("click", runAllSequence);
+
+    dom.seqPlayBtn.addEventListener("click", () => {
+      if (state.playTimer) {
+        stopAutoPlay();
+        return;
+      }
+      dom.seqPlayBtn.textContent = "Pause";
+      state.playTimer = setInterval(() => {
+        if (state.seqCursor >= state.sequence.length) {
+          stopAutoPlay();
+        } else {
+          stepSequenceForward();
+        }
+      }, 260);
+    });
+
+    // Keyboard Shortcuts
+    document.addEventListener("keydown", (e) => {
+      const active = document.activeElement;
+      const tag = active ? active.tagName : "";
+      const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(active?.isContentEditable);
+
+      if (isTyping) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ" && !e.shiftKey) {
+        e.preventDefault();
+        if (state.currentIndex > 0) setHistoryIndex(state.currentIndex - 1);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey))) {
+        e.preventDefault();
+        if (state.currentIndex < state.history.length - 1) setHistoryIndex(state.currentIndex + 1);
+        return;
+      }
+
+      if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        if (state.sequence.length > 0 && state.seqCursor > 0) {
+          stepSequenceBackward();
+        } else if (state.currentIndex > 0) {
+          setHistoryIndex(state.currentIndex - 1);
+        }
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        if (state.sequence.length > 0 && state.seqCursor < state.sequence.length) {
+          stepSequenceForward();
+        } else if (state.currentIndex < state.history.length - 1) {
+          setHistoryIndex(state.currentIndex + 1);
+        }
+      }
+    });
+
+    const initialParsed = parseAndValidateNumbers(dom.numbersInput.value, false);
+    initializeSimulation(initialParsed.values);
+  }
+
+  if (typeof document !== "undefined") {
+    bootApp();
+  }
+
+  const exported = { bootApp };
+  Object.assign(PSV, exported);
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = exported;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+</body>
+</html>
